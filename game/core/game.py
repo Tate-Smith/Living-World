@@ -59,7 +59,7 @@ while running:
     # Draw the player position in the top left
     player_x = int(player_pos.x // BLOCK_SIZE)
     player_y = int(player_pos.y // BLOCK_SIZE)
-    player_coords = font.render(f"X: {player_x}, Y: {player_y}", True, "black")
+    player_coords = font.render(f"X: {player_x}, Y: {player_y}", True, "white")
     screen.blit(player_coords, (10, 10))
 
     # flip() the display to put your work on screen
