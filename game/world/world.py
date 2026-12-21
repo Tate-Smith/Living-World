@@ -9,6 +9,7 @@ class World:
         self._build_test_world()
 
     def size_px(self):
+        # Returns the size of the world in pixels
         return pygame.Vector2(WORLD_WIDTH * BLOCK_SIZE, WORLD_HEIGHT * BLOCK_SIZE)
 
     def _build_test_world(self):
@@ -24,4 +25,5 @@ class World:
                 self._map.set(x, y, STONE)
 
     def draw(self, screen, camera):
+            # Draws the world to the screen, based on the camera's offset
             self._map.draw(screen, camera)

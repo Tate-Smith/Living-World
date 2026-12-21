@@ -6,6 +6,7 @@ class Camera:
         self._center = pygame.Vector2(view_width / 2, view_height / 2)
 
     def adjust_center(self, view_width, view_height):
+        # Adjust the center of the camera when the window is resized
         self._center = pygame.Vector2(view_width / 2, view_height / 2)
 
     def update(self, player_pos, dt, smoothing=5):

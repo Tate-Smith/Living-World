@@ -23,7 +23,9 @@ while running:
         if event.type == pygame.QUIT:
             running = False
         elif event.type == pygame.KEYDOWN:
+            # Handle key presses
             if event.key == pygame.K_ESCAPE:
+                # Fullscreen toggle
                 pygame.display.toggle_fullscreen()
                 camera.adjust_center(DISPLAY_WIDTH, DISPLAY_HEIGHT)
 
