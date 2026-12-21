@@ -1,74 +1,65 @@
 import pygame
 from game.core.settings import DISPLAY_WIDTH, DISPLAY_HEIGHT, FPS, GAME_TITLE, BLOCK_SIZE
 from game.core.camera import Camera
+from game.player.player import Player
+from game.player.player_controller import PlayerController
 from game.world.world import World
 
-# pygame setup
-pygame.init()
-pygame.display.set_caption(GAME_TITLE)
-screen = pygame.display.set_mode((DISPLAY_WIDTH, DISPLAY_HEIGHT), pygame.RESIZABLE)
-clock = pygame.time.Clock()
-world = World()
-running = True
-dt = 0.01
+class Game:
+    # Owns all the objects and connects to them
+    def __init__(self):
+        # pygame setup
+        pygame.init()
+        pygame.display.set_caption(GAME_TITLE)
+        self._screen = pygame.display.set_mode((DISPLAY_WIDTH, DISPLAY_HEIGHT), pygame.RESIZABLE)
+        self._clock = pygame.time.Clock() # Used to manage how fast the screen updates
+        self._running = True
 
-player_pos = world.find_spawn()
-camera = Camera(DISPLAY_WIDTH, DISPLAY_HEIGHT)
-font = pygame.font.Font(None, 28)
+        self._world = World()
+        spawn = self._world.find_spawn()
+        self._player = Player(spawn.x, spawn.y)
+        self._player.update()  # Update the player's rect to match the initial position
+        self._controller = PlayerController(self._player)
+        self._camera = Camera(*self._screen.get_size())
+        self._camera.snap_to(self._player.get_position())  # Start the camera centered on the player
 
-while running:
-    # poll for events
-    # pygame.QUIT event means the user clicked X to close the window
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
-            running = False
-        elif event.type == pygame.KEYDOWN:
-            # Handle key presses
-            if event.key == pygame.K_ESCAPE:
+        self._font = pygame.font.Font(None, 28)
+
+    def run(self):
+        self._running = True
+        dt = 0.0  # Delta time between frames
+
+        while self._running:
+            self.handle_events()
+            self.update(dt)
+            self.draw()
+            dt = self._clock.tick(FPS) / 1000  # Convert milliseconds to seconds
+        pygame.quit()
+
+    def handle_events(self):
+        # poll for events
+        # pygame.QUIT event means the user clicked X to close the window
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                self._running = False
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                 # Fullscreen toggle
                 pygame.display.toggle_fullscreen()
-                camera.adjust_center(DISPLAY_WIDTH, DISPLAY_HEIGHT)
 
-    # fill the screen with a color to wipe away anything from last frame
-    screen.fill("black")
+    def update(self, dt):
+        # Update game state
+        self._controller.handle_input(dt, self._world)
+        self._player.update()
+        self._camera.adjust_center(*self._screen.get_size())
+        self._camera.update(player_pos=self._player.get_position(), dt=dt)
 
-    # Basic character and movement mechanics
-    keys = pygame.key.get_pressed()
-    dir = pygame.Vector2(0, 0)
-    if keys[pygame.K_w] or keys[pygame.K_UP]:
-        dir.y -= 1
-    if keys[pygame.K_s] or keys[pygame.K_DOWN]:
-        dir.y += 1
-    if keys[pygame.K_a] or keys[pygame.K_LEFT]:
-        dir.x -= 1
-    if keys[pygame.K_d] or keys[pygame.K_RIGHT]:
-        dir.x += 1
+    def draw(self):
+        # Draw everything
+        self._screen.fill("black")
+        self._world.draw(self._screen, self._camera)
+        self._player.draw(self._screen, self._camera)
 
-    # Makes sure diagonal speed is the same
-    if dir.length_squared() > 0:
-        dir = dir.normalize()
-
-    # Update the players position
-    step = dir * 300 * dt
-    for move in ((step.x, 0), (0, step.y)):
-        if not world.collides(player_pos + move):
-            player_pos += move
-
-    # Update the camera based on the players position
-    camera.update(player_pos=player_pos, dt=dt)
-
-    # RENDER GAME HERE
-    world.draw(screen, camera)
-    pygame.draw.circle(screen, "red", camera.apply(player_pos), 10)
-
-    # Draw the player position in the top left
-    player_x = int(player_pos.x // BLOCK_SIZE)
-    player_y = int(player_pos.y // BLOCK_SIZE)
-    player_coords = font.render(f"X: {player_x}, Y: {player_y}", True, "white")
-    screen.blit(player_coords, (10, 10))
-
-    # flip() the display to put your work on screen
-    pygame.display.flip()
-
-    # To normalize speed accross all FPS
-    dt = clock.tick(FPS) / 1000
+        pos = self._player.get_position()
+        text = f"X: {int(pos.x // BLOCK_SIZE)}, Y: {int(pos.y // BLOCK_SIZE)}"
+        self._screen.blit(self._font.render(text, True, "white"), (10, 10))
+        pygame.display.flip() 

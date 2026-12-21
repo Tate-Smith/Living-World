@@ -4,11 +4,11 @@ from game.core.settings import BLOCK_SIZE
 from game.world.terrain import GRASS
 
 class Map:
-    def __init__(self, width, height):
+    def __init__(self, width, height, seed):
         self._width : int = width
         self._height : int = height
         self._tiles = [[GRASS for _ in range(width)] for _ in range(height)]
-        self._generate_heightmap()
+        self._generate_heightmap(seed=seed)
 
     def in_bounds(self, x, y):
         # Returns True if the given coordinates are within the bounds of the map
@@ -20,14 +20,21 @@ class Map:
             return self._tiles[y][x]
         return None
 
+    def get_height(self, x, y):
+        # Returns the height at the given coordinates, or None if out of bounds
+        if self.in_bounds(x, y):
+            return self._heights[y][x]
+        return None
+
     def set(self, x, y, terrain):
         # Sets the terrain at the given coordinates, if in bounds
         if self.in_bounds(x, y):
             self._tiles[y][x] = terrain
 
-    def _generate_heightmap(self, cell=8, levels=4):
+    def _generate_heightmap(self, cell=3, levels=6, seed=42):
         # Generates a heightmap for the map using a simple random algorithm
-        coarse = [[random.random() for _ in range(self._width // cell + 2)] for _ in range(self._height // cell + 2)]
+        rng = random.Random(seed)
+        coarse = [[rng.random() for _ in range(self._width // cell + 2)] for _ in range(self._height // cell + 2)]
         self._heights = []
         # Interpolate the coarse heightmap to fill in the finer grid
         for y in range(self._height):
@@ -47,7 +54,8 @@ class Map:
     def draw(self, screen, camera):
         # Draws the visible portion of the map to the screen, based on the camera's offset
         screen_w, screen_h = screen.get_size()
-        ox, oy = int(camera._offset.x), int(camera._offset.y)
+        ox, oy = int(camera.get_offset().x), int(camera.get_offset().y)
+        edge = (40, 30, 20)
 
         # Determine which tiles are visible on the screen
         first_tile_x = max(0, ox // BLOCK_SIZE)
@@ -61,10 +69,19 @@ class Map:
                 rect = pygame.Rect(x * BLOCK_SIZE - ox, y * BLOCK_SIZE - oy, BLOCK_SIZE, BLOCK_SIZE)
                 # Draw the tile with shading based on its height
                 h = self._heights[y][x]
-                shade = 0.55 + 0.15 * h  # low = dark, high = light
-                color = [int(c * shade) for c in self._tiles[y][x]._color]
+                shade = 0.55 + 0.09 * h   # low = dark, high = light
+                # Fill the tile first, so the ledge edges get drawn on top of it
+                color = [int(c * shade) for c in self._tiles[y][x].get_color()]
                 pygame.draw.rect(screen, color, rect)
-
-                # dark edge where the ground drops off below, so it looks like a ledge
+                # Draw the tile with shading based on its height
                 if y + 1 < self._height and self._heights[y + 1][x] < h:
-                    pygame.draw.rect(screen, (40, 30, 20), (rect.x, rect.bottom - 4, BLOCK_SIZE, 4))
+                    drop = h - self._heights[y + 1][x]
+                    thickness = 12 if drop > 1 else 4
+                    pygame.draw.rect(screen, (40, 30, 20), (rect.x, rect.bottom - thickness, BLOCK_SIZE, thickness))
+                # Draw dark edges where the ground drops off to the left, right, or above, so it looks like a ledge
+                if y > 0 and self._heights[y - 1][x] < h:
+                    pygame.draw.rect(screen, edge, (rect.x, rect.y, BLOCK_SIZE, 2))
+                if x > 0 and self._heights[y][x - 1] < h:
+                    pygame.draw.rect(screen, edge, (rect.x, rect.y, 2, BLOCK_SIZE))
+                if x + 1 < self._width and self._heights[y][x + 1] < h:
+                    pygame.draw.rect(screen, edge, (rect.right - 2, rect.y, 2, BLOCK_SIZE))
