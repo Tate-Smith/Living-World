@@ -11,23 +11,24 @@ class Game:
         # pygame setup
         pygame.init()
         pygame.display.set_caption(GAME_TITLE)
-        self._screen = pygame.display.set_mode((DISPLAY_WIDTH, DISPLAY_HEIGHT), pygame.RESIZABLE)
-        self._clock = pygame.time.Clock() # Used to manage how fast the screen updates
-        self._running = True
+        self._screen : pygame.Surface = pygame.display.set_mode((DISPLAY_WIDTH, DISPLAY_HEIGHT), pygame.RESIZABLE)
+        self._clock : pygame.time.Clock = pygame.time.Clock() # Used to manage how fast the screen updates
+        self._running : bool = True
 
-        self._world = World()
-        spawn = self._world.find_spawn()
-        self._player = Player(spawn.x, spawn.y)
+        self._world : World = World()
+        spawn : pygame.Vector2 = self._world.find_spawn()
+        self._player : Player = Player(spawn.x, spawn.y)
         self._player.update()  # Update the player's rect to match the initial position
-        self._controller = PlayerController(self._player)
-        self._camera = Camera(*self._screen.get_size())
+        self._controller : PlayerController = PlayerController(self._player)
+        self._camera : Camera = Camera(*self._screen.get_size())
         self._camera.snap_to(self._player.get_position())  # Start the camera centered on the player
 
-        self._font = pygame.font.Font(None, 28)
+        self._font : pygame.font.Font = pygame.font.Font(None, 28)
 
     def run(self):
-        self._running = True
-        dt = 0.0  # Delta time between frames
+        # Main game loop
+        self._running : bool = True
+        dt : float = 0.0  # Delta time between frames
 
         while self._running:
             self.handle_events()
@@ -46,7 +47,7 @@ class Game:
                 # Fullscreen toggle
                 pygame.display.toggle_fullscreen()
 
-    def update(self, dt):
+    def update(self, dt : float):
         # Update game state
         self._controller.handle_input(dt, self._world)
         self._player.update()
@@ -59,7 +60,7 @@ class Game:
         self._world.draw(self._screen, self._camera)
         self._player.draw(self._screen, self._camera)
 
-        pos = self._player.get_position()
-        text = f"X: {int(pos.x // BLOCK_SIZE)}, Y: {int(pos.y // BLOCK_SIZE)}"
+        pos : pygame.Vector2 = self._player.get_position()
+        text : str = f"X: {int(pos.x // BLOCK_SIZE)}, Y: {int(pos.y // BLOCK_SIZE)}"
         self._screen.blit(self._font.render(text, True, "white"), (10, 10))
         pygame.display.flip() 
