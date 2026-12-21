@@ -1,7 +1,6 @@
 import random
 import pygame
 from game.core.settings import BLOCK_SIZE, WORLD_WIDTH, WORLD_HEIGHT, SPAWN_RADIUS
-from game.world.terrain import WATER, STONE, SAND
 from game.world.map import Map
 from game.world.biome import generate_biomes
 
@@ -20,16 +19,37 @@ class World:
         spots = [pygame.Vector2(x + 0.5, y + 0.5) * BLOCK_SIZE
                 for x in range(cx - SPAWN_RADIUS, cx + SPAWN_RADIUS)
                 for y in range(cy - SPAWN_RADIUS, cy + SPAWN_RADIUS)]
-        free = [p for p in spots if not self.collides(p)]
+        free = [p for p in spots if not self.collides(p, r=16)]
         return random.choice(free) if free else self.size_px() / 2
 
+    def can_move(self, old_pos, new_pos, r):
+        # Checks if the player can move from old_pos to new_pos without colliding with solid terrain, and if climbing is allowed
+        if self.collides(new_pos, r):
+            return False
+        
+        climb = self._ground_height(new_pos, r) - self._ground_height(old_pos, r)
+        return climb <= 1  # step up 1 level automatically, never 2 or more
+
+    def _ground_height(self, pos, r):
+        # The highest tile under any part of the player
+        xs = range(int(pos.x - r) // BLOCK_SIZE, int(pos.x + r - 1) // BLOCK_SIZE + 1)
+        ys = range(int(pos.y - r) // BLOCK_SIZE, int(pos.y + r - 1) // BLOCK_SIZE + 1)
+        return max(self._map.get_height(x, y) for y in ys for x in xs)
+
+    def speed_at(self, pos):
+        # Returns the movement speed modifier at the given position, based on the terrain type
+        tile = self._map.get_tile(int(pos.x) // BLOCK_SIZE, int(pos.y) // BLOCK_SIZE)
+        return tile.get_speed() if tile else 1.0
+
     def collides(self, pos, r=10):
-            # Checks if a circle at pos with radius r collides with any solid tiles
+            # Checks if the player at position pos with radius r collides with any solid terrain
             xs = range(int(pos.x - r) // BLOCK_SIZE, int(pos.x + r - 1) // BLOCK_SIZE + 1)
             ys = range(int(pos.y - r) // BLOCK_SIZE, int(pos.y + r - 1) // BLOCK_SIZE + 1)
-            tiles = (self._map.get_tile(x, y) for y in ys for x in xs)
-            return any(t is None or t._solid for t in tiles)
 
+            tiles = (self._map.get_tile(x, y) for y in ys for x in xs)
+
+            return any(t is None or t.get_solid() for t in tiles)    
+    
     def draw(self, screen, camera):
             # Draws the world to the screen, based on the camera's offset
             self._map.draw(screen, camera)

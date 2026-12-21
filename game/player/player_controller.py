@@ -4,7 +4,7 @@ class PlayerController:
     def __init__(self, player):
         self._player = player
 
-    def handle_input(self, dt):
+    def handle_input(self, dt, world):
         # Basic character and movement mechanics
         keys = pygame.key.get_pressed()
         dy, dx = 0, 0
@@ -23,4 +23,4 @@ class PlayerController:
             dir = dir.normalize()
         
         # Update the players position
-        self._player._pos += dir * self._player._speed * dt
+        self._player.move(dir, dt, world)

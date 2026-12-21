@@ -5,6 +5,14 @@ class Camera:
         self._offset = pygame.Vector2(0, 0)
         self._center = pygame.Vector2(view_width / 2, view_height / 2)
 
+    def snap_to(self, target):
+        # Jump the camera to the target position without smoothing
+        self._offset = target - self._center
+
+    def get_offset(self):
+        # Returns the current camera offset
+        return self._offset.copy()
+
     def adjust_center(self, view_width, view_height):
         # Adjust the center of the camera when the window is resized
         self._center = pygame.Vector2(view_width / 2, view_height / 2)
