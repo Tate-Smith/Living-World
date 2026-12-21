@@ -1,13 +1,14 @@
 import pygame
+import random
 from game.core.settings import BLOCK_SIZE
-from game.world.terrain import GRASS, WATER, STONE, SAND
+from game.world.terrain import GRASS
 
 class Map:
     def __init__(self, width, height):
         self._width : int = width
         self._height : int = height
-        # Set everything to grass by default. Procedural generation will replace this later.
         self._tiles = [[GRASS for _ in range(width)] for _ in range(height)]
+        self._generate_heightmap()
 
     def in_bounds(self, x, y):
         # Returns True if the given coordinates are within the bounds of the map
@@ -24,6 +25,25 @@ class Map:
         if self.in_bounds(x, y):
             self._tiles[y][x] = terrain
 
+    def _generate_heightmap(self, cell=8, levels=4):
+        # Generates a heightmap for the map using a simple random algorithm
+        coarse = [[random.random() for _ in range(self._width // cell + 2)] for _ in range(self._height // cell + 2)]
+        self._heights = []
+        # Interpolate the coarse heightmap to fill in the finer grid
+        for y in range(self._height):
+            # Determine the coarse grid coordinates and interpolation factor for this row
+            gy, ty = y // cell, (y % cell) / cell
+            row = []
+            # Interpolate between the four nearest coarse points to get the height at (x, y)
+            for x in range(self._width):
+                # Determine the coarse grid coordinates and interpolation factor for this column
+                gx, tx = x // cell, (x % cell) / cell
+                # Interpolate the heights of the four nearest coarse points
+                top = coarse[gy][gx] * (1 - tx) + coarse[gy][gx + 1] * tx
+                bottom = coarse[gy + 1][gx] * (1 - tx) + coarse[gy + 1][gx + 1] * tx
+                row.append(int((top * (1 - ty) + bottom * ty) * levels))
+            self._heights.append(row)
+
     def draw(self, screen, camera):
         # Draws the visible portion of the map to the screen, based on the camera's offset
         screen_w, screen_h = screen.get_size()
@@ -39,4 +59,12 @@ class Map:
         for y in range(first_tile_y, last_tile_y):
             for x in range(first_tile_x, last_tile_x):
                 rect = pygame.Rect(x * BLOCK_SIZE - ox, y * BLOCK_SIZE - oy, BLOCK_SIZE, BLOCK_SIZE)
-                pygame.draw.rect(screen, self._tiles[y][x]._color, rect)
+                # Draw the tile with shading based on its height
+                h = self._heights[y][x]
+                shade = 0.55 + 0.15 * h  # low = dark, high = light
+                color = [int(c * shade) for c in self._tiles[y][x]._color]
+                pygame.draw.rect(screen, color, rect)
+
+                # dark edge where the ground drops off below, so it looks like a ledge
+                if y + 1 < self._height and self._heights[y + 1][x] < h:
+                    pygame.draw.rect(screen, (40, 30, 20), (rect.x, rect.bottom - 4, BLOCK_SIZE, 4))

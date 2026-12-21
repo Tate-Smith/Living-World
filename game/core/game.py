@@ -12,7 +12,7 @@ world = World()
 running = True
 dt = 0.01
 
-player_pos = world.size_px() / 2
+player_pos = world.find_spawn()
 camera = Camera(DISPLAY_WIDTH, DISPLAY_HEIGHT)
 font = pygame.font.Font(None, 28)
 
@@ -49,7 +49,10 @@ while running:
         dir = dir.normalize()
 
     # Update the players position
-    player_pos += dir * 300 * dt
+    step = dir * 300 * dt
+    for move in ((step.x, 0), (0, step.y)):
+        if not world.collides(player_pos + move):
+            player_pos += move
 
     # Update the camera based on the players position
     camera.update(player_pos=player_pos, dt=dt)
