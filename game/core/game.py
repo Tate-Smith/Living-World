@@ -22,7 +22,7 @@ while running:
             running = False
 
     # fill the screen with a color to wipe away anything from last frame
-    screen.fill("white")
+    screen.fill("green")
 
     # Basic character and movement mechanics
     keys = pygame.key.get_pressed()
@@ -44,13 +44,13 @@ while running:
     player_pos += dir * 300 * dt
 
     # Update the camera based on the players position
-    camera.update(player_pos=player_pos)
+    camera.update(player_pos=player_pos, dt=dt)
 
-    # RENDER YOUR GAME HERE
+    # RENDER GAME HERE
     pygame.draw.circle(screen, "red", camera.apply(player_pos), 10)
 
     # Draw the player position in the top left
-    player_coords = font.render(f"X: {player_pos.x:.0f}, Y: {player_pos.y:.0f}", True, "black")
+    player_coords = font.render(f"X: {player_pos.x/10:.0f}, Y: {player_pos.y/10:.0f}", True, "black")
     screen.blit(player_coords, (10, 10))
 
     # flip() the display to put your work on screen
