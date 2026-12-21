@@ -6,9 +6,9 @@ from game.world.map import Map
 from game.world.biome import generate_biomes
 
 class World:
-    def __init__(self):
-        self._map = Map(WORLD_WIDTH, WORLD_HEIGHT)
-        self._biomes = generate_biomes(self._map, WORLD_WIDTH, WORLD_HEIGHT)
+    def __init__(self, seed=42):
+        self._map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed=seed)
+        self._biomes = generate_biomes(self._map, WORLD_WIDTH, WORLD_HEIGHT, seed=seed)
 
     def size_px(self):
         # Returns the size of the world in pixels

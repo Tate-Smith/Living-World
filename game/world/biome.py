@@ -1,7 +1,7 @@
 import random
 from game.world.terrain import GRASS, TREE, WATER, STONE, SAND, SNOW
 
-class biome:
+class Biome:
     def __init__(self, name: str, terrains: list, weights: list):
         self._name : str = name
         self._terrain : list = terrains
@@ -12,9 +12,9 @@ class biome:
         # Returns a random terrain type from this biome, based on the weights
         return rng.choices(self._terrain, weights=self._weights)[0]
 
-FOREST = biome("forest", [GRASS, TREE, STONE], [78, 20, 2])
-DESERT = biome("desert", [SAND, STONE], [99, 1])
-TUNDRA = biome("tundra", [SNOW, STONE, WATER], [95, 2, 3])
+FOREST = Biome("forest", [GRASS, TREE, STONE], [78, 20, 2])
+DESERT = Biome("desert", [SAND, STONE], [99, 1])
+TUNDRA = Biome("tundra", [SNOW, STONE, WATER], [95, 2, 3])
 BIOMES = [FOREST, DESERT, TUNDRA]
 
 def generate_biomes(map, width, height, num_seeds=8, seed=42):

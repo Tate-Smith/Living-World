@@ -4,11 +4,11 @@ from game.core.settings import BLOCK_SIZE
 from game.world.terrain import GRASS
 
 class Map:
-    def __init__(self, width, height):
+    def __init__(self, width, height, seed):
         self._width : int = width
         self._height : int = height
         self._tiles = [[GRASS for _ in range(width)] for _ in range(height)]
-        self._generate_heightmap()
+        self._generate_heightmap(seed=seed)
 
     def in_bounds(self, x, y):
         # Returns True if the given coordinates are within the bounds of the map
@@ -25,9 +25,10 @@ class Map:
         if self.in_bounds(x, y):
             self._tiles[y][x] = terrain
 
-    def _generate_heightmap(self, cell=8, levels=4):
+    def _generate_heightmap(self, cell=8, levels=4, seed=42):
         # Generates a heightmap for the map using a simple random algorithm
-        coarse = [[random.random() for _ in range(self._width // cell + 2)] for _ in range(self._height // cell + 2)]
+        rng = random.Random(seed)
+        coarse = [[rng.random() for _ in range(self._width // cell + 2)] for _ in range(self._height // cell + 2)]
         self._heights = []
         # Interpolate the coarse heightmap to fill in the finer grid
         for y in range(self._height):

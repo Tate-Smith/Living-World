@@ -1,8 +1,4 @@
-from game.core.game import Game
-
-def main():
-    game = Game()
-    game.run()
+from game.core.game import run
 
 if __name__ == "__main__":
-    main()
+    run()
