@@ -1,10 +1,12 @@
 import pygame
+from game.player.player import Player
+from game.world.world import World
 
 class PlayerController:
-    def __init__(self, player):
+    def __init__(self, player : Player):
         self._player = player
 
-    def handle_input(self, dt, world):
+    def handle_input(self, dt : float, world : World):
         # Basic character and movement mechanics
         keys = pygame.key.get_pressed()
         dy, dx = 0, 0
