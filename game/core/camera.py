@@ -1,0 +1,18 @@
+import pygame
+
+class Camera:
+    def __init__(self, view_width, view_height):
+        self._offset = pygame.Vector2(0, 0)
+        self._center = pygame.Vector2(view_width / 2, view_height / 2)
+
+    def adjust_center(self, view_width, view_height):
+        self._center = pygame.Vector2(view_width / 2, view_height / 2)
+
+    def update(self, player_pos, dt, smoothing=5):
+        # Always put the character in the center of the screen, but trails slightly
+        player_offset = player_pos - self._center
+        self._offset += (player_offset - self._offset) * min(1, smoothing * dt)
+
+    def apply(self, world_pos):
+        # Converts a world position to a position on the screen
+        return world_pos - self._offset

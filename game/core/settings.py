@@ -7,5 +7,8 @@ GAME_TITLE = "Living World"
 FPS = 60
 
 # World Settings
+BLOCK_SIZE = 32
+WORLD_WIDTH = 100
+WORLD_HEIGHT = 100
 CHUNK_SIZE = 16
 TILE_SIZE = 32
