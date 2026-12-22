@@ -1,9 +1,10 @@
 import pygame
-from game.core.settings import DISPLAY_WIDTH, DISPLAY_HEIGHT, FPS, GAME_TITLE, BLOCK_SIZE
+from game.core.settings import DISPLAY_WIDTH, DISPLAY_HEIGHT, FPS, GAME_TITLE, BLOCK_SIZE, WORLD_HEIGHT
 from game.core.camera import Camera
 from game.player.player import Player
 from game.player.player_controller import PlayerController
 from game.world.world import World
+from collections import deque
 
 class Game:
     # Owns all the objects and connects to them
@@ -24,6 +25,10 @@ class Game:
         self._camera.snap_to(self._player.get_position())  # Start the camera centered on the player
 
         self._font : pygame.font.Font = pygame.font.Font(None, 28)
+
+        # Debug info
+        self._show_chunks : bool = False
+        self._frame_times : deque = deque(maxlen=120)  # last 120 frames, about 2 seconds
 
     def run(self):
         # Main game loop
@@ -46,6 +51,8 @@ class Game:
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                 # Fullscreen toggle
                 pygame.display.toggle_fullscreen()
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_c:
+                self._show_chunks = not self._show_chunks  # toggle the chunk map
 
     def update(self, dt : float):
         # Update game state
@@ -53,6 +60,7 @@ class Game:
         self._player.update()
         self._camera.adjust_center(*self._screen.get_size())
         self._camera.update(player_pos=self._player.get_position(), dt=dt)
+        self._world.update(self._screen.get_size(), self._camera)
 
     def draw(self):
         # Draw everything
@@ -61,6 +69,23 @@ class Game:
         self._player.draw(self._screen, self._camera)
 
         pos : pygame.Vector2 = self._player.get_position()
-        text : str = f"X: {int(pos.x // BLOCK_SIZE)}, Y: {int(pos.y // BLOCK_SIZE)}"
+        text : str = f"X: {int(pos.x // BLOCK_SIZE)}, Y: {WORLD_HEIGHT - 1 - int(pos.y // BLOCK_SIZE)}"
         self._screen.blit(self._font.render(text, True, "white"), (10, 10))
+
+                # get_rawtime() is how long the last frame's work took, not counting the FPS wait
+        self._frame_times.append(self._clock.get_rawtime())
+
+        if self._show_chunks:
+            self._world.draw_debug(self._screen, self._camera)
+
+            lines : list = [
+                f"FPS: {self._clock.get_fps():.0f}",
+                f"Frame time: {self._clock.get_rawtime()} ms",
+                f"Slowest recent: {max(self._frame_times)} ms",
+            ] + self._world.debug_info(self._player.get_position())
+
+            # Stack the lines under your X/Y text
+            for i, line in enumerate(lines):
+                image = self._font.render(line, True, "white", "black")
+                self._screen.blit(image, (10, 36 + i * 22))
         pygame.display.flip() 
