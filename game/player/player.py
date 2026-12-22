@@ -19,7 +19,14 @@ class Player:
 
     def get_position(self):
         # Returns the position of the player
-        return self._pos.copy()    
+        return self._pos.copy() 
+
+    def wrap(self, size: pygame.Vector2):
+        # Keeps the player inside the world and returns how far they jumped
+        old = self._pos.copy()
+        self._pos.x %= size.x
+        self._pos.y %= size.y
+        return self._pos - old   
 
     def move(self, direction : pygame.Vector2, dt : float, world : World):
         # Move the player in the given direction (pygame.Vector2) with delta time dt and check for collisions

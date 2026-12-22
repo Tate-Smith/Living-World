@@ -5,6 +5,7 @@ GAME_TITLE = "Living World"
 
 # Game Settings
 FPS = 60
+SEED = 42
 
 # World Settings
 BLOCK_SIZE = 32

@@ -2,7 +2,7 @@ from game.entities.entity import Entity
 
 class EntityManager:
     def __init__(self):
-        self._entities : list = []
+        self._entities : list = {}
 
     def add_entity(self, entity: Entity):
         # Add an entity to the manager

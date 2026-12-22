@@ -25,3 +25,7 @@ class Camera:
     def apply(self, world_pos : pygame.Vector2):
         # Converts a world position to a position on the screen
         return world_pos - self._offset
+    
+    def shift(self, delta: pygame.Vector2):
+        # Moves instantly, to follow a player who wrapped
+        self._offset += delta

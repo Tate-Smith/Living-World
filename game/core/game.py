@@ -1,10 +1,12 @@
 import pygame
-from game.core.settings import DISPLAY_WIDTH, DISPLAY_HEIGHT, FPS, GAME_TITLE, BLOCK_SIZE, WORLD_HEIGHT
+from game.core.settings import DISPLAY_WIDTH, DISPLAY_HEIGHT, FPS, GAME_TITLE, BLOCK_SIZE, WORLD_HEIGHT, SEED
 from game.core.camera import Camera
 from game.player.player import Player
 from game.player.player_controller import PlayerController
 from game.world.world import World
 from collections import deque
+
+YEAR_SECONDS = 1200  # one game year lasts 20 minutes
 
 class Game:
     # Owns all the objects and connects to them
@@ -16,7 +18,7 @@ class Game:
         self._clock : pygame.time.Clock = pygame.time.Clock() # Used to manage how fast the screen updates
         self._running : bool = True
 
-        self._world : World = World()
+        self._world : World = World(seed=SEED)
         spawn : pygame.Vector2 = self._world.find_spawn()
         self._player : Player = Player(spawn.x, spawn.y)
         self._player.update()  # Update the player's rect to match the initial position
@@ -25,6 +27,8 @@ class Game:
         self._camera.snap_to(self._player.get_position())  # Start the camera centered on the player
 
         self._font : pygame.font.Font = pygame.font.Font(None, 28)
+
+        self._season: float = 0.0  # 0 to 1, one full year
 
         # Debug info
         self._show_chunks : bool = False
@@ -53,14 +57,18 @@ class Game:
                 pygame.display.toggle_fullscreen()
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_c:
                 self._show_chunks = not self._show_chunks  # toggle the chunk map
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_t:
+                self._season = (self._season + 0.25) % 1  # skip a season
 
     def update(self, dt : float):
         # Update game state
         self._controller.handle_input(dt, self._world)
+        self._camera.shift(self._player.wrap(self._world.size_px()))
         self._player.update()
         self._camera.adjust_center(*self._screen.get_size())
         self._camera.update(player_pos=self._player.get_position(), dt=dt)
         self._world.update(self._screen.get_size(), self._camera)
+        self._season = (self._season + dt / YEAR_SECONDS) % 1
 
     def draw(self):
         # Draw everything
@@ -70,7 +78,7 @@ class Game:
 
         pos : pygame.Vector2 = self._player.get_position()
         text : str = f"X: {int(pos.x // BLOCK_SIZE)}, Y: {WORLD_HEIGHT - 1 - int(pos.y // BLOCK_SIZE)}"
-        self._screen.blit(self._font.render(text, True, "white"), (10, 10))
+        self._screen.blit(self._font.render(text, True, "white", "black"), (10, 10))
 
                 # get_rawtime() is how long the last frame's work took, not counting the FPS wait
         self._frame_times.append(self._clock.get_rawtime())
@@ -82,7 +90,7 @@ class Game:
                 f"FPS: {self._clock.get_fps():.0f}",
                 f"Frame time: {self._clock.get_rawtime()} ms",
                 f"Slowest recent: {max(self._frame_times)} ms",
-            ] + self._world.debug_info(self._player.get_position())
+            ] + self._world.debug_info(self._player.get_position(), self._season)
 
             # Stack the lines under your X/Y text
             for i, line in enumerate(lines):
