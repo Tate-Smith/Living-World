@@ -1,15 +1,13 @@
 import random
 import pygame
-from game.core.settings import BLOCK_SIZE, WORLD_WIDTH, WORLD_HEIGHT, SPAWN_RADIUS
+from game.core.settings import BLOCK_SIZE, CHUNK_SIZE, WORLD_WIDTH, WORLD_HEIGHT, SPAWN_RADIUS
 from game.world.map import Map
-from game.world.biome import generate_biomes
 from game.world.terrain import Terrain
 from game.core.camera import Camera
 
 class World:
     def __init__(self, seed=42):
         self._map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed=seed)
-        self._biomes = generate_biomes(self._map, WORLD_WIDTH, WORLD_HEIGHT, seed=seed)
 
     def size_px(self):
         # Returns the size of the world in pixels
@@ -55,3 +53,28 @@ class World:
     def draw(self, screen : pygame.surface, camera : Camera):
             # Draws the world to the screen, based on the camera's offset
             self._map.draw(screen, camera)
+
+    def update(self, view_size : tuple, camera : Camera) :
+        # Loads and unloads chunks as the camera moves
+        self._map.update(view_size=view_size, camera=camera)
+
+    def draw_debug(self, screen : pygame.Surface, camera : Camera):
+        self._map.draw_debug(screen, camera)
+
+    def debug_info(self, pos : pygame.Vector2):
+        tile_x, tile_y = int(pos.x // BLOCK_SIZE), int(pos.y // BLOCK_SIZE)
+        tile = self._map.get_tile(tile_x, tile_y)
+        loaded, drawn, memory_mb = self._map.chunk_stats()
+
+        # Flip the chunk's y so it increases going up, like your coordinates
+        chunk_x = tile_x // CHUNK_SIZE
+        chunk_y = WORLD_HEIGHT // CHUNK_SIZE - 1 - tile_y // CHUNK_SIZE
+
+        return [
+            f"Chunk: {chunk_x}, {chunk_y}",
+            f"Chunks loaded: {loaded} ({drawn} drawn)",
+            f"Chunk image memory: {memory_mb:.0f} MB",
+            f"Terrain: {tile._name}",
+            f"Terrain speed: {tile.get_speed():.0%}",
+            f"Height: {self._map.get_height(tile_x, tile_y)}",
+        ]
