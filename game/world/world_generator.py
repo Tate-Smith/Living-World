@@ -1,17 +1,50 @@
-# Puts the layers together: land from elevation.py, then water on top.
+# Puts the layers together: land, then water and ice, then biomes and plants
 
 import numpy as np
 from game.world.elevation import elevation, terrain_ids, TERRAINS, LEVEL_METERS
-from game.world.rivers import river_tiles, lake_levels, inland
-from game.world.terrain import DEEP_WATER, WATER, SAND, VOLCANIC, LAVA, LAKE, RIVER, ICE
 from game.world.climate import temperature
+from game.world.rainfall import rainfall
+from game.world.rivers import river_tiles, lake_levels, inland
+from game.world.soil import soil
+from game.world.biome import classify, BIOME_NAMES
+from game.world.plants import place_plants
+from game.world.geology import noise_layer
+from game.world.biome import classify, BIOMES, BIOME_NAMES
+from game.world.terrain import (DEEP_WATER, WATER, SAND, GRASS, HIGHLAND, VOLCANIC,
+                                LAVA, LAKE, RIVER, ICE)
 
-# The elevation terrains, plus the two kinds of fresh water
-ALL_TERRAINS = TERRAINS + [LAKE, RIVER, ICE]
-FREEZING = -4  # C
+FREEZING = -6  # °C, water freezes below this
+
+# The ground for each biome, in the same order as BIOME_NAMES
+BIOME_GROUND = [b.get_ground() for b in BIOMES]
+FIRST_BIOME = len(TERRAINS) + 3  # they go after lake, river and ice
+ALL_TERRAINS = TERRAINS + [LAKE, RIVER, ICE] + BIOME_GROUND
+
+def ragged_biome(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: int, temp: np.ndarray, ground: dict):
+    # Nudges temperature and moisture with noise, so borders aren't straight
+    where = (xs, ys, world_w, world_h)
+    warmth = (noise_layer(*where, 256, seed + 1200, 4) - 0.5) * 12
+    damp = (noise_layer(*where, 256, seed + 1210, 4) - 0.5) * 0.4
+    nudged = dict(ground, moisture=np.clip(ground["moisture"] + damp, 0, 1))
+    return classify(temp + warmth, nudged)
+
+def apply_biomes(ids: np.ndarray, elev: np.ndarray, xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: int):
+    # Swaps plain ground for biome ground. Returns (ids, plant ids).
+    where = (xs, ys, world_w, world_h, seed)
+    temp = temperature(*where, elev)
+    ground = soil(*where, elev, temp, rainfall(*where))
+    biome = ragged_biome(*where, temp, ground)
+
+    # Only open ground changes. Beaches, rock, water and lava stay as they are.
+    open_ground = np.isin(ids, [ALL_TERRAINS.index(GRASS), ALL_TERRAINS.index(HIGHLAND)])
+    open_ground |= (elev <= 0) & (ids == ALL_TERRAINS.index(SAND))  # dry inland pits
+    ids = np.where(open_ground, FIRST_BIOME + biome, ids)
+
+    plants = place_plants(*where, biome, ground["fertility"], BIOMES)
+    return ids, np.where(open_ground, plants, 0)
 
 def generate(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: int):
-    # What the Map needs for each tile: a terrain id and a ledge level
+    # What the Map needs for each tile: terrain id, ledge level and plant id
     where = (xs, ys, world_w, world_h, seed)
     elev = elevation(*where)
     ids = terrain_ids(elev, *where)
@@ -26,11 +59,22 @@ def generate(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: i
     level = lake_levels(*where)
     lake = (elev < level) & ~volcanic
     ids = np.where(lake, ALL_TERRAINS.index(LAKE), ids)
-
-    # elev is still the ground (the lake bed). The surface is what you walk on.
     surface = np.where(lake, level, elev)
+
     water = np.isin(ids, [ALL_TERRAINS.index(t) for t in (DEEP_WATER, WATER, LAKE, RIVER)])
     cold = temperature(*where, surface) < FREEZING
     ids = np.where(water & cold, ALL_TERRAINS.index(ICE), ids)
+
+    ids, plants = apply_biomes(ids, elev, *where)
     heights = (np.maximum(surface, 0) // LEVEL_METERS).astype(int)
-    return ids, heights
+    return ids, heights, plants
+
+def biome_info(x: int, y: int, world_w: int, world_h: int, seed: int):
+    # (biome name, moisture, fertility) for one tile, for the debug overlay
+    xs, ys = np.meshgrid(np.arange(x - 1, x + 2), np.arange(y - 1, y + 2))
+    where = (xs, ys, world_w, world_h, seed)
+    elev = elevation(*where)
+    temp = temperature(*where, elev)
+    ground = soil(*where, elev, temp, rainfall(*where))
+    biome = ragged_biome(*where, temp, ground)
+    return BIOME_NAMES[biome[1, 1]], ground["moisture"][1, 1], ground["fertility"][1, 1]

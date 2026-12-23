@@ -1,45 +1,90 @@
-# Decides what each terrain looks like. Game logic never needs to know.
+# Loads tile and plant art, including variants and animation frames.
+#
+# File names (the same for assets/tiles and assets/objects):
+#   river.png                        one still image
+#   river_0.png, river_1.png         animation frames
+#   river-2.png, river-3.png         variants of river
+#   river-2_0.png, river-2_1.png     an animated variant
 
 import os
 import pygame
 from game.core.settings import BLOCK_SIZE
-from game.world.terrain import Terrain
 
 TILE_FOLDER = os.path.join("assets", "tiles")
+PLANT_FOLDER = os.path.join("assets", "objects")
+PLANT_SCALE = BLOCK_SIZE // 16  # 16 art pixels = one tile
+KEY_COLOR = (255, 0, 255)  # treated as see-through, so don't use it in plant art
+
+def frame_files(folder: str, name: str):
+    # The files for one variant: numbered frames, or else a single image
+    frames = []
+    while os.path.exists(path := os.path.join(folder, f"{name}_{len(frames)}.png")):
+        frames.append(path)
+    single = os.path.join(folder, f"{name}.png")
+    if not frames and os.path.exists(single):
+        frames = [single]
+    return frames
+
+def variant_files(folder: str, name: str):
+    # A list of variants, each a list of frame files
+    name = name.replace(" ", "_")
+    variants = [frame_files(folder, name)] if frame_files(folder, name) else []
+    number = 2
+    while files := frame_files(folder, f"{name}-{number}"):
+        variants.append(files)
+        number += 1
+    return variants
 
 class TileSet:
-    def __init__(self):
-        self._cache: dict = {}  # (name, height) -> finished tile image
+    def __init__(self, terrains: list, plants: list):
+        self._tiles: dict = {}   # name -> variants -> frames
+        self._plants: dict = {}
+        self._shaded: dict = {}  # (name, variant, height) -> frames
+        missing = []
+        for terrain in terrains:
+            name = terrain.get_name()
+            files = variant_files(TILE_FOLDER, name)
+            if not files:
+                missing.append(f"{TILE_FOLDER}/{name.replace(' ', '_')}.png")
+            self._tiles[name] = [[self._tile_image(f) for f in v] for v in files]
+        for plant in plants:
+            name = plant.get_name()
+            files = variant_files(PLANT_FOLDER, name)
+            if not files:
+                missing.append(f"{PLANT_FOLDER}/{name.replace(' ', '_')}.png")
+            self._plants[name] = [[self._plant_image(f) for f in v] for v in files]
+        if missing:  # report them all at once
+            raise FileNotFoundError("Missing art:\n  " + "\n  ".join(sorted(set(missing))))
 
-    def frames(self, terrain: Terrain):
-        # All images for a terrain: name_0, name_1... or just one if not animated
-        name = terrain.get_name().replace(" ", "_")
-        if name not in self._cache:
-            images = []
-            while os.path.exists(path := os.path.join(TILE_FOLDER, f"{name}_{len(images)}.png")):
-                images.append(pygame.transform.scale(
-                    pygame.image.load(path).convert(), (BLOCK_SIZE, BLOCK_SIZE)))
-            self._cache[name] = images or [self._base(terrain)]
-        return self._cache[name]
+    def _tile_image(self, path: str):
+        image = pygame.image.load(path).convert()
+        return pygame.transform.scale(image, (BLOCK_SIZE, BLOCK_SIZE))
 
-    def get(self, terrain: Terrain, height: int, frame: int = 0):
-        images = self.frames(terrain)
-        key = (terrain.get_name(), height, frame % len(images))
-        if key not in self._cache:
-            self._cache[key] = self._shade(images[key[2]], height)
-        return self._cache[key]
+    def _plant_image(self, path: str):
+        art = pygame.image.load(path).convert_alpha()
 
-    def _base(self, terrain: Terrain):
-        path = os.path.join(TILE_FOLDER, terrain.get_name().replace(" ", "_") + ".png")
-        if os.path.exists(path):
-            image = pygame.image.load(path).convert()
-            return pygame.transform.scale(image, (BLOCK_SIZE, BLOCK_SIZE))
-        image = pygame.Surface((BLOCK_SIZE, BLOCK_SIZE)).convert()
-        image.fill(terrain.get_color())
+        # Paint the art onto bright pink, then tell pygame to skip pink pixels
+        image = pygame.Surface(art.get_size()).convert()
+        image.fill(KEY_COLOR)
+        image.blit(art, (0, 0))
+        image = pygame.transform.scale_by(image, PLANT_SCALE)
+        image.set_colorkey(KEY_COLOR)
         return image
 
+    def tile(self, name: str, choice: int, height: int):
+        # Shaded frames for one variant of a terrain. choice picks the variant.
+        variants = self._tiles[name]
+        key = (name, choice % len(variants), height)
+        if key not in self._shaded:
+            self._shaded[key] = [self._shade(f, height) for f in variants[key[1]]]
+        return self._shaded[key]
+
+    def plant(self, name: str, choice: int):
+        variants = self._plants[name]
+        return variants[choice % len(variants)]
+
     def _shade(self, image: pygame.Surface, height: int):
-        # Higher ground is lighter. Works for colors and pixel art alike.
+        # Higher ground is lighter
         shade = min(1.2, 0.8 + 0.008 * height)
         result = image.copy()
         if shade < 1:

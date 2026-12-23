@@ -4,6 +4,7 @@ from functools import lru_cache
 import numpy as np
 from game.world.noise import fractal_noise
 from game.world.continents import continentalness
+from game.world.cache import remember
 
 PLATE_COUNT = 16
 
@@ -35,6 +36,7 @@ def wrapped(delta: np.ndarray, size: int):
     # Shortest way between two points on a wrapping axis
     return delta - size * np.round(delta / size)
 
+@remember
 def boundaries(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: int):
     # Returns (uplift, rift), each from 0 to 1.
     #   uplift: near a boundary where plates push together
@@ -100,6 +102,7 @@ def make_volcanoes(world_w: int, world_h: int, seed: int):
             land_left -= 1
     return chosen
 
+@remember
 def volcano_distance(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int,
                      seed: int):
     # For each tile: distance to a volcano as a fraction of its radius.

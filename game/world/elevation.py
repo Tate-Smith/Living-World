@@ -51,6 +51,12 @@ def ground(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: int
 
     elev = base + (hills + mountains - valleys + plateaus) * inland
 
+    # Small mounds, one or two ledge levels high. They only go up, so they
+    # don't create new ponds, and they stay away from the coastline.
+    mounds = noise_layer(xs, ys, world_w, world_h, 32, seed + 150, 2)
+    away_from_coast = np.clip((c - 0.535) / 0.01, 0, 1)
+    elev = elev + np.clip(mounds - 0.45, 0, 1) * 300 * away_from_coast
+
     return elev
 
 @lru_cache

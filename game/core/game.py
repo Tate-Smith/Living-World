@@ -5,6 +5,7 @@ from game.player.player import Player
 from game.player.player_controller import PlayerController
 from game.world.world import World
 from collections import deque
+from game.render.minimap import Minimap
 
 YEAR_SECONDS = 1200  # one game year lasts 20 minutes
 
@@ -29,6 +30,8 @@ class Game:
         self._font : pygame.font.Font = pygame.font.Font(None, 28)
 
         self._season: float = 0.0  # 0 to 1, one full year
+
+        self._minimap: Minimap = Minimap(self._world.overview())
 
         # Debug info
         self._show_chunks : bool = False
@@ -59,6 +62,12 @@ class Game:
                 self._show_chunks = not self._show_chunks  # toggle the chunk map
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_t:
                 self._season = (self._season + 0.25) % 1  # skip a season
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_m:
+                self._minimap.toggle()
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_MINUS:
+                self._minimap.zoom(1)
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_EQUALS:
+                self._minimap.zoom(-1)
 
     def update(self, dt : float):
         # Update game state
@@ -74,7 +83,8 @@ class Game:
         # Draw everything
         self._screen.fill("black")
         self._world.draw(self._screen, self._camera)
-        self._player.draw(self._screen, self._camera)
+        feet = self._camera.apply(self._player.get_position()).y + 8
+        self._world.draw_tall(self._screen, self._camera, feet, self._player.draw)
 
         pos : pygame.Vector2 = self._player.get_position()
         text : str = f"X: {int(pos.x // BLOCK_SIZE)}, Y: {WORLD_HEIGHT - 1 - int(pos.y // BLOCK_SIZE)}"
@@ -82,6 +92,7 @@ class Game:
 
                 # get_rawtime() is how long the last frame's work took, not counting the FPS wait
         self._frame_times.append(self._clock.get_rawtime())
+        self._minimap.draw(self._screen, self._player.get_position(), self._world.size_px())
 
         if self._show_chunks:
             self._world.draw_debug(self._screen, self._camera)

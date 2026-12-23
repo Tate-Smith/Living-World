@@ -8,14 +8,19 @@ from game.world.geology import geology_at
 import numpy as np
 from game.world.elevation import elevation
 from game.world.climate import temperature
-from game.world.rainfall import rainfall, moisture_map
+from game.world.rainfall import rainfall
 from game.world.hydrology import water_map
+from game.world.world_generator import biome_info
+from game.world.overview import overview
 
 class World:
     def __init__(self, seed=42):
         self._seed = seed  # remembered so other methods can use it
         self._map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed=seed)
         water_map(WORLD_WIDTH, WORLD_HEIGHT, seed)
+
+    def overview(self):
+        return overview(WORLD_WIDTH, WORLD_HEIGHT, self._seed, 1024)
 
     def size_px(self):
         # Returns the size of the world in pixels
@@ -31,7 +36,8 @@ class World:
 
             # Check the tile and four tiles 8 away, to avoid tiny sandbars
             spots = [(x, y), (x - 8, y), (x + 8, y), (x, y - 8), (x, y + 8)]
-            if all(self._map.get_tile(tx, ty) is GRASS for tx, ty in spots):
+            pos = pygame.Vector2(x + 0.5, y + 0.5) * BLOCK_SIZE
+            if (all(self._map.get_tile(tx, ty) is GRASS for tx, ty in spots) and not self.collides(pos, r=16)):
                 return pygame.Vector2(x + 0.5, y + 0.5) * BLOCK_SIZE  # tile center
         raise RuntimeError("No grassland found to spawn on")
 
@@ -61,7 +67,11 @@ class World:
 
             tiles : list = (self._map.get_tile(x, y) for y in ys for x in xs)
 
-            return any(t is None or t.get_solid() for t in tiles)    
+            if any(t is None or t.get_solid() for t in tiles):
+                return True
+            plants = (self._map.get_plant(x, y) for y in ys for x in xs)
+            return any(p is not None and p.is_solid() for p in plants)
+    
     
     def draw(self, screen : pygame.surface, camera : Camera):
             # Draws the world to the screen, based on the camera's offset
@@ -70,6 +80,25 @@ class World:
     def update(self, view_size : tuple, camera : Camera) :
         # Loads and unloads chunks as the camera moves
         self._map.update(view_size=view_size, camera=camera)
+
+    def draw_tall(self, screen: pygame.Surface, camera: Camera, feet: float, draw_player):
+        plants = self._map.tall_plants(screen.get_size(), camera)
+
+        # Ground cover (one tile or shorter) always goes underneath the player
+        for foot, image, rect in plants:
+            if rect.height <= BLOCK_SIZE:
+                screen.blit(image, rect)
+
+        # Taller plants are in front only if their base is below your feet
+        drawn = False
+        for foot, image, rect in plants:
+            if rect.height > BLOCK_SIZE:
+                if not drawn and foot > feet:
+                    draw_player(screen, camera)
+                    drawn = True
+                screen.blit(image, rect)
+        if not drawn:
+            draw_player(screen, camera)
 
     def draw_debug(self, screen : pygame.Surface, camera : Camera):
         self._map.draw_debug(screen, camera)
@@ -90,13 +119,16 @@ class World:
         temp = temperature(*world, elevation(*world), season)[0]
         rain = rainfall(*world, season)[0]
 
+        biome, moisture, fertility = biome_info(tile_x, tile_y, WORLD_WIDTH, WORLD_HEIGHT, self._seed)
+
         return [
             f"Chunk: {chunk_x}, {chunk_y}",
             f"Chunks loaded: {loaded} ({drawn} drawn)",
             f"Chunk image memory: {memory_mb:.0f} MB",
-            f"Terrain: {tile._name}",
+            f"Terrain: {tile.get_name()}",
             f"Terrain speed: {tile.get_speed():.0%}",
             f"Height: {self._map.get_height(tile_x, tile_y)}",
             f"Rock: {rock}, ore: {ore}",
             f"Season: {season:.2f}, temp: {temp:.1f} C, rain: {rain:.0f} mm/yr",
+            f"Biome: {biome}, moisture: {moisture:.0%}, fertility: {fertility:.0%}",
         ]

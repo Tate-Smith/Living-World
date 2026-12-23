@@ -27,7 +27,6 @@ WATER = Terrain("water", (60, 110, 200), speed=0.5)  # Slower movement on water
 STONE = Terrain("stone", (130, 130, 130), solid=True)
 SAND = Terrain("sand", (220, 200, 140))
 SNOW = Terrain("snow", (240, 240, 250))
-TREE = Terrain("tree", (30, 100, 40), solid=True)
 DEEP_WATER = Terrain("deep water", (30, 70, 150), speed=0.4)
 # High ground. Walkable, unlike STONE.
 HIGHLAND = Terrain("highland", (125, 140, 75))
@@ -37,3 +36,10 @@ LAVA = Terrain("lava", (240, 100, 30), solid=True)  # can't walk into it
 LAKE = Terrain("lake", (30, 120, 230), speed=0.45)
 RIVER = Terrain("river", (40, 170, 235), speed=0.6)
 ICE = Terrain("ice", (180, 220, 245), speed=1.2)  # walkable, a little faster
+TUNDRA_GROUND = Terrain("tundra", (150, 155, 125))
+TAIGA_GROUND = Terrain("taiga", (75, 115, 85))
+FOREST_FLOOR = Terrain("forest floor", (60, 130, 55))
+DESERT = Terrain("desert", (225, 195, 120))
+SAVANNA = Terrain("savanna", (180, 170, 80))
+RAINFOREST_FLOOR = Terrain("rainforest floor", (35, 110, 50))
+WETLAND = Terrain("wetland", (85, 120, 95), speed=0.7)

@@ -1,15 +1,17 @@
 import math
 import numpy as np
 import pygame
-from game.core.settings import BLOCK_SIZE, CHUNKS_PER_FRAME, CHUNK_SIZE
+from game.core.settings import BLOCK_SIZE, CHUNK_SIZE
 from game.world.terrain import Terrain
 from game.core.camera import Camera
 from game.world.chunk import Chunk
 from game.world.world_generator import generate, ALL_TERRAINS as TERRAINS
 from game.render.tileset import TileSet
+from game.world.plants import PLANTS
 
 CHUNK_PX: int = CHUNK_SIZE * BLOCK_SIZE  # width of a chunk in pixels
 EDGE: tuple[int, int, int] = (40, 30, 20)  # color of ledge edges
+FRAME_MS = 250  # time per animation frame
 
 class Map:
     def __init__(self, width: int, height: int, seed: int):
@@ -18,7 +20,7 @@ class Map:
         self._seed = seed
         self._chunks: dict[tuple[int, int], Chunk] = {}    # loaded chunks only
         self._edits: dict[tuple[int, int], Terrain] = {}   # changes made in play
-        self._tileset = TileSet()
+        self._tileset = TileSet(TERRAINS, PLANTS[1:])
 
     def get_tile(self, x: int, y: int):
         # % wraps coordinates that go past an edge
@@ -31,6 +33,11 @@ class Map:
         x, y = x % self._width, y % self._height
         chunk = self._get_chunk(x // CHUNK_SIZE, y // CHUNK_SIZE)
         return chunk.get_heights()[y % CHUNK_SIZE + 1][x % CHUNK_SIZE + 1]
+
+    def get_plant(self, x: int, y: int):
+        x, y = x % self._width, y % self._height
+        chunk = self._get_chunk(x // CHUNK_SIZE, y // CHUNK_SIZE)
+        return PLANTS[chunk.get_plants()[y % CHUNK_SIZE][x % CHUNK_SIZE]]
 
     def set(self, x: int, y: int, terrain: Terrain):
         # Saved in _edits so the change survives unloading
@@ -48,115 +55,152 @@ class Map:
             self._chunks[key] = self._generate_chunk(*key)
         return self._chunks[key]
 
-    def _chunk_range(self, view_size: tuple[int, int], camera: Camera, margin: int = 0):
+    def _chunk_range(self, view_size: tuple, camera: Camera, margin: int = 0):
         # May run past the world edges, so the screen can show across a seam
-        offset: pygame.Vector2 = camera.get_offset()
-        ox: int = math.floor(offset.x)
-        oy: int = math.floor(offset.y)
+        offset = camera.get_offset()
+        ox, oy = math.floor(offset.x), math.floor(offset.y)
         columns = range(ox // CHUNK_PX - margin, (ox + view_size[0] - 1) // CHUNK_PX + 1 + margin)
         rows = range(oy // CHUNK_PX - margin, (oy + view_size[1] - 1) // CHUNK_PX + 1 + margin)
         return columns, rows
 
-    def update(self, view_size: tuple[int, int], camera: Camera):
+    def update(self, view_size: tuple, camera: Camera):
         # Keeps the chunks on screen plus one ring around them
         columns, rows = self._chunk_range(view_size, camera, margin=1)
-        wanted: set[tuple[int, int]] = {self._wrap_chunk(cx, cy) for cy in rows for cx in columns}
+        wanted = {self._wrap_chunk(cx, cy) for cy in rows for cx in columns}
 
         for key in list(self._chunks):  # list() lets us delete while looping
             if key not in wanted:
                 del self._chunks[key]
 
-        # Draw only a few new chunk images per frame to avoid stutter
-        budget: int = CHUNKS_PER_FRAME
+        # Only ONE slow job per frame: generate a chunk, or draw one
         for cy in rows:
             for cx in columns:
-                if budget == 0:
+                chunk = self._chunks.get(self._wrap_chunk(cx, cy))
+                if chunk is None:
+                    self._get_chunk(cx, cy)
                     return
-                chunk = self._get_chunk(cx, cy)
                 if chunk.get_surface() is None:
-                    chunk.set_surface(self._render_chunk(chunk))
-                    budget -= 1
+                    self._render_chunk(chunk)
+                    return
 
     def _generate_chunk(self, cx: int, cy: int):
-        x0: int = cx * CHUNK_SIZE  # top-left tile of the chunk
-        y0: int = cy * CHUNK_SIZE
+        x0, y0 = cx * CHUNK_SIZE, cy * CHUNK_SIZE  # top-left tile of the chunk
 
         # Every tile in the chunk, plus one extra on each side for ledge edges
-        xs, ys = np.meshgrid(np.arange(x0 - 1, x0 + CHUNK_SIZE + 1), np.arange(y0 - 1, y0 + CHUNK_SIZE + 1))
-        ids, heights = generate(xs, ys, self._width, self._height, self._seed)
+        xs, ys = np.meshgrid(np.arange(x0 - 1, x0 + CHUNK_SIZE + 1),
+                             np.arange(y0 - 1, y0 + CHUNK_SIZE + 1))
+        ids, heights, plants = generate(xs, ys, self._width, self._height, self._seed)
 
         # Trim the border, then turn ids into Terrain objects
-        tiles: list[list[Terrain]] = [[TERRAINS[i] for i in row] for row in ids[1:-1, 1:-1].tolist()]
+        tiles = [[TERRAINS[i] for i in row] for row in ids[1:-1, 1:-1].tolist()]
 
         # Re-apply any changes made to this chunk earlier
         for (x, y), terrain in self._edits.items():
             if x0 <= x < x0 + CHUNK_SIZE and y0 <= y < y0 + CHUNK_SIZE:
                 tiles[y - y0][x - x0] = terrain
-        return Chunk(tiles, heights.tolist())
+        return Chunk(x0, y0, tiles, heights.tolist(), plants[1:-1, 1:-1].tolist())
+
+    def _choice(self, x: int, y: int):
+        # A repeatable "random" number for a tile, used to pick its variant
+        h = (x * 374761393 + y * 668265263) & 0xFFFFFFFF
+        h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
+        return h >> 16
+
+    def _draw_edges(self, surface: pygame.Surface, rect: pygame.Rect, grid: list,
+                    hx: int, hy: int):
+        # Dark lines where the neighbor is lower
+        h = grid[hy][hx]
+        drop = h - grid[hy + 1][hx]
+        if drop > 0:  # bottom edge, thicker for a bigger drop
+            thickness = 12 if drop > 1 else 4
+            surface.fill(EDGE, (rect.x, rect.bottom - thickness, BLOCK_SIZE, thickness))
+        if grid[hy - 1][hx] < h:
+            surface.fill(EDGE, (rect.x, rect.y, BLOCK_SIZE, 2))
+        if grid[hy][hx - 1] < h:
+            surface.fill(EDGE, (rect.x, rect.y, 2, BLOCK_SIZE))
+        if grid[hy][hx + 1] < h:
+            surface.fill(EDGE, (rect.right - 2, rect.y, 2, BLOCK_SIZE))
 
     def _render_chunk(self, chunk: Chunk):
-        # Draws all of a chunk's tiles onto one image, so it's only done once
-        surface: pygame.Surface = pygame.Surface((CHUNK_PX, CHUNK_PX)).convert()
-        h_grid: list[list[int]] = chunk.get_heights()
-        chunk.set_animated([])
+        # Draws a chunk's image once, and lists what must be redrawn each frame
+        surface = pygame.Surface((CHUNK_PX, CHUNK_PX)).convert()
+        animated, sprites = [], []
+        x0, y0 = chunk.get_origin()
+        tiles, heights = chunk.get_tiles(), chunk.get_heights()
+        plants = chunk.get_plants()
+
         for y in range(CHUNK_SIZE):
             for x in range(CHUNK_SIZE):
-                rect: pygame.Rect = pygame.Rect(x * BLOCK_SIZE, y * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE)
+                rect = pygame.Rect(x * BLOCK_SIZE, y * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE)
                 hx, hy = x + 1, y + 1  # position in the bordered height grid
-                h: int = h_grid[hy][hx]
+                choice = self._choice(x0 + x, y0 + y)
 
-                surface.blit(self._tileset.get(chunk.get_tiles()[y][x], h), rect)
-                tile = chunk.get_tiles()[y][x]
-                lowest = min(h_grid[hy - 1][hx], h_grid[hy + 1][hx], h_grid[hy][hx - 1], h_grid[hy][hx + 1])
-                # Skip ledge tiles, so animation doesn't cover their edges
-                if len(self._tileset.frames(tile)) > 1 and lowest >= h:
-                    chunk.append_to_animated((rect.x, rect.y, tile, h))
+                # Every plant is drawn each frame, the same way as trees
+                if plants[y][x]:
+                    plant = PLANTS[plants[y][x]]
+                    images = self._tileset.plant(plant.get_name(), choice)
+                    sprites.append((rect.centerx, rect.bottom, images))
 
-                # Bottom edge (thicker for a bigger drop)
-                drop: int = h - h_grid[hy + 1][hx]
-                if drop > 0:
-                    thickness: int = 12 if drop > 1 else 4
-                    surface.fill(EDGE, (rect.x, rect.bottom - thickness, BLOCK_SIZE, thickness))
-                # Thin edges above, left and right
-                if h_grid[hy - 1][hx] < h:
-                    surface.fill(EDGE, (rect.x, rect.y, BLOCK_SIZE, 2))
-                if h_grid[hy][hx - 1] < h:
-                    surface.fill(EDGE, (rect.x, rect.y, 2, BLOCK_SIZE))
-                if h_grid[hy][hx + 1] < h:
-                    surface.fill(EDGE, (rect.right - 2, rect.y, 2, BLOCK_SIZE))
-        return surface
+                frames = []
+                for image in self._tileset.tile(tiles[y][x].get_name(), choice, heights[hy][hx]):
+                    frame = image.copy()
+                    local = frame.get_rect()
+                    self._draw_edges(frame, local, heights, hx, hy)
+                    frames.append(frame)
+                surface.blit(frames[0], rect)
+                if len(frames) > 1:
+                    animated.append((rect.x, rect.y, frames))
+        chunk.set_image(surface, animated, sprites)
 
     def draw(self, screen: pygame.Surface, camera: Camera):
         # Draws only the chunks on screen
         columns, rows = self._chunk_range(screen.get_size(), camera)
-        offset: pygame.Vector2 = camera.get_offset()
-        ox: int = math.floor(offset.x)
-        oy: int = math.floor(offset.y)
+        offset = camera.get_offset()
+        ox, oy = math.floor(offset.x), math.floor(offset.y)
+        frame = pygame.time.get_ticks() // FRAME_MS
 
         for cy in rows:
             for cx in columns:
-                chunk: Chunk = self._get_chunk(cx, cy)  # wrapped data...
-                if chunk.get_surface() is None:
-                    chunk.set_surface(self._render_chunk(chunk))
-                # ...drawn at the unwrapped position, so seams are invisible
-                screen.blit(chunk.get_surface(), (cx * CHUNK_PX - ox, cy * CHUNK_PX - oy))
-                frame = pygame.time.get_ticks() // 250  # 4 frames per second
+                chunk = self._get_chunk(cx, cy)
+                if chunk.get_surface() is None:  # not prepared yet, so do it now
+                    self._render_chunk(chunk)
                 left, top = cx * CHUNK_PX - ox, cy * CHUNK_PX - oy
-                screen.blits([(self._tileset.get(t, h, frame), (left + x, top + y)) for x, y, t, h in chunk.get_animated()])
+                screen.blit(chunk.get_surface(), (left, top))
+                screen.blits([(images[frame % len(images)], (left + x, top + y)) for x, y, images in chunk.get_animated()], doreturn=False)
+
+    def tall_plants(self, view_size: tuple, camera: Camera):
+        # (foot y, image, screen rect) for big or moving plants, top first
+        columns, rows = self._chunk_range(view_size, camera, margin=1)
+        offset = camera.get_offset()
+        ox, oy = math.floor(offset.x), math.floor(offset.y)
+        frame = pygame.time.get_ticks() // FRAME_MS
+        screen = pygame.Rect((0, 0), view_size)
+        found = []
+        for cy in rows:
+            for cx in columns:
+                # .get() never generates a chunk here
+                chunk = self._chunks.get(self._wrap_chunk(cx, cy))
+                if chunk is None:
+                    continue
+                for x, foot, images in chunk.get_sprites():
+                    place = (cx * CHUNK_PX - ox + x, cy * CHUNK_PX - oy + foot)
+                    image = images[frame % len(images)]
+                    rect = image.get_rect(midbottom=place)
+                    if rect.colliderect(screen):
+                        found.append((place[1], image, rect))
+        return sorted(found, key=lambda item: item[0])
 
     def draw_debug(self, screen: pygame.Surface, camera: Camera):
-        # Small map of the chunks around you, in the top-right corner
-        cell: int = 16    # square size in pixels
-        around: int = 3   # extra chunks shown on each side
+        # Small map of the chunks around you, below the minimap
+        cell, around = 16, 3  # square size in pixels, extra chunks on each side
         columns, rows = self._chunk_range(screen.get_size(), camera, margin=around)
-        left: int = screen.get_width() - len(columns) * cell - 10
-        top: int = 10
-        now: int = pygame.time.get_ticks()
+        left = screen.get_width() - len(columns) * cell - 10
+        top = 240
+        now = pygame.time.get_ticks()
 
         for j, cy in enumerate(rows):
             for i, cx in enumerate(columns):
-                chunk: Chunk | None = self._chunks.get(self._wrap_chunk(cx, cy))
-                color: tuple[int, int, int]
+                chunk = self._chunks.get(self._wrap_chunk(cx, cy))
                 if chunk is None:
                     color = (60, 60, 60)        # gray: not loaded
                 elif now - chunk.get_loaded_at() < 500:
@@ -168,14 +212,14 @@ class Map:
                 screen.fill(color, (left + i * cell, top + j * cell, cell - 1, cell - 1))
 
         # White box showing what your screen covers
-        offset: pygame.Vector2 = camera.get_offset()
+        offset = camera.get_offset()
         w, h = screen.get_size()
-        view: pygame.Rect = pygame.Rect(left + (offset.x / CHUNK_PX - columns.start) * cell, top + (offset.y / CHUNK_PX - rows.start) * cell,
-                                        w / CHUNK_PX * cell, h / CHUNK_PX * cell)
+        view = pygame.Rect(left + (offset.x / CHUNK_PX - columns.start) * cell, top + (offset.y / CHUNK_PX - rows.start) * cell,
+                           w / CHUNK_PX * cell, h / CHUNK_PX * cell)
         pygame.draw.rect(screen, "white", view, 2)
 
     def chunk_stats(self):
         # (chunks loaded, chunks drawn, approximate image memory in MB)
-        drawn: int = sum(1 for chunk in self._chunks.values() if chunk.get_surface() is not None)
-        memory_mb: float = drawn * CHUNK_PX * CHUNK_PX * 4 / 1_000_000
+        drawn = sum(1 for chunk in self._chunks.values() if chunk.get_surface() is not None)
+        memory_mb = drawn * CHUNK_PX * CHUNK_PX * 4 / 1_000_000
         return len(self._chunks), drawn, memory_mb
