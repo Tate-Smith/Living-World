@@ -1,4 +1,5 @@
 import math
+import random
 import numpy as np
 import pygame
 from game.core.settings import BLOCK_SIZE, CHUNK_SIZE
@@ -9,6 +10,7 @@ from game.world.world_generator import generate, ALL_TERRAINS as TERRAINS
 from game.render.tileset import TileSet
 from game.world.plants import PLANTS
 
+FUEL_GROUND = ("grass", "savanna", "forest floor", "taiga", "rainforest floor")
 CHUNK_PX: int = CHUNK_SIZE * BLOCK_SIZE  # width of a chunk in pixels
 EDGE: tuple[int, int, int] = (40, 30, 20)  # color of ledge edges
 FRAME_MS = 250  # time per animation frame
@@ -21,6 +23,12 @@ class Map:
         self._chunks: dict[tuple[int, int], Chunk] = {}    # loaded chunks only
         self._edits: dict[tuple[int, int], Terrain] = {}   # changes made in play
         self._tileset = TileSet(TERRAINS, PLANTS[1:])
+        self._cleared: set = set()  # tiles whose plant was destroyed
+        self._scars: set = set()    # tiles with torn-up ground
+        self._scar = pygame.Surface((BLOCK_SIZE, BLOCK_SIZE)).convert()
+        self._scar.fill((95, 65, 40))
+        self._scar.set_alpha(150)
+        self._burnt: set = set()    # charred tiles
 
     def get_tile(self, x: int, y: int):
         # % wraps coordinates that go past an edge
@@ -98,6 +106,11 @@ class Map:
         for (x, y), terrain in self._edits.items():
             if x0 <= x < x0 + CHUNK_SIZE and y0 <= y < y0 + CHUNK_SIZE:
                 tiles[y - y0][x - x0] = terrain
+        # Keep storm damage after a chunk is unloaded and made again
+        for y in range(CHUNK_SIZE):
+            for x in range(CHUNK_SIZE):
+                if (x0 + x, y0 + y) in self._cleared:
+                    plants[y + 1, x + 1] = 0
         return Chunk(x0, y0, tiles, heights.tolist(), plants[1:-1, 1:-1].tolist())
 
     def _choice(self, x: int, y: int):
@@ -147,6 +160,12 @@ class Map:
                     local = frame.get_rect()
                     self._draw_edges(frame, local, heights, hx, hy)
                     frames.append(frame)
+                if (x0 + x, y0 + y) in self._scars:
+                    for frame in frames:
+                        frame.blit(self._scar, (0, 0))
+                if (x0 + x, y0 + y) in self._burnt:
+                    for frame in frames:
+                        frame.fill((80, 65, 55), special_flags=pygame.BLEND_RGB_MULT)
                 surface.blit(frames[0], rect)
                 if len(frames) > 1:
                     animated.append((rect.x, rect.y, frames))
@@ -167,6 +186,35 @@ class Map:
                 left, top = cx * CHUNK_PX - ox, cy * CHUNK_PX - oy
                 screen.blit(chunk.get_surface(), (left, top))
                 screen.blits([(images[frame % len(images)], (left + x, top + y)) for x, y, images in chunk.get_animated()], doreturn=False)
+
+    def damage(self, x: float, y: float, radius: int, level: int):
+        # Tears up plants and ground in a circle
+        changed = set()
+        for tx in range(int(x) - radius, int(x) + radius + 1):
+            for ty in range(int(y) - radius, int(y) + radius + 1):
+                if (tx - x) ** 2 + (ty - y) ** 2 > radius ** 2:
+                    continue
+                wx, wy = tx % self._width, ty % self._height
+                chunk = self._chunks.get((wx // CHUNK_SIZE, wy // CHUNK_SIZE))
+                if chunk is None:
+                    continue  # only loaded land can be damaged
+                lx, ly = wx % CHUNK_SIZE, wy % CHUNK_SIZE
+
+                plant = PLANTS[chunk.get_plants()[ly][lx]]
+                if plant:  # trees need a stronger storm than grass
+                    chance = 0.25 * (level - 1) if plant.is_solid() else 0.25 * level
+                    if random.random() < chance:
+                        chunk.get_plants()[ly][lx] = 0
+                        self._cleared.add((wx, wy))
+                        changed.add(chunk)
+
+                wet = chunk.get_tiles()[ly][lx].get_name() in ("water", "deep water", "lake", "river", "lava")
+                if (not wet and (wx, wy) not in self._scars and random.random() < 0.15 * (level - 1)):
+                    self._scars.add((wx, wy))
+                    changed.add(chunk)
+        for chunk in changed:
+            if chunk.get_surface() is not None:
+                self._render_chunk(chunk)
 
     def tall_plants(self, view_size: tuple, camera: Camera):
         # (foot y, image, screen rect) for big or moving plants, top first
@@ -223,3 +271,33 @@ class Map:
         drawn = sum(1 for chunk in self._chunks.values() if chunk.get_surface() is not None)
         memory_mb = drawn * CHUNK_PX * CHUNK_PX * 4 / 1_000_000
         return len(self._chunks), drawn, memory_mb
+
+    def get_fuel(self, x: int, y: int):
+        # 1 = a plant to burn, 0.5 = bare grassy ground, 0 = can't burn
+        wx, wy = x % self._width, y % self._height
+        chunk = self._chunks.get((wx // CHUNK_SIZE, wy // CHUNK_SIZE))
+        if chunk is None or (wx, wy) in self._burnt:
+            return 0.0  # fire only spreads through loaded land
+        lx, ly = wx % CHUNK_SIZE, wy % CHUNK_SIZE
+        ground = chunk.get_tiles()[ly][lx].get_name()
+        if chunk.get_plants()[ly][lx] and ground not in ("water", "lake", "river"):
+            return 1.0
+        return 0.5 if ground in FUEL_GROUND else 0.0
+
+    def burn(self, x: int, y: int):
+        # Chars one tile. Only that tile is redrawn, which keeps fires fast.
+        wx, wy = x % self._width, y % self._height
+        chunk = self._chunks.get((wx // CHUNK_SIZE, wy // CHUNK_SIZE))
+        if chunk is None:
+            return
+        lx, ly = wx % CHUNK_SIZE, wy % CHUNK_SIZE
+        self._burnt.add((wx, wy))
+        self._cleared.add((wx, wy))
+        chunk.get_plants()[ly][lx] = 0
+        surface = chunk.get_surface()
+        if surface is None:
+            return
+        rect = pygame.Rect(lx * BLOCK_SIZE, ly * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE)
+        surface.fill((80, 65, 55), rect, special_flags=pygame.BLEND_RGB_MULT)
+        spot = (rect.centerx, rect.bottom)
+        chunk.get_sprites()[:] = [s for s in chunk.get_sprites() if (s[0], s[1]) != spot]

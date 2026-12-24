@@ -1,11 +1,14 @@
 import pygame
-from game.core.settings import DISPLAY_WIDTH, DISPLAY_HEIGHT, FPS, GAME_TITLE, BLOCK_SIZE, WORLD_HEIGHT, SEED
+from game.core.settings import DISPLAY_WIDTH, DISPLAY_HEIGHT, FPS, GAME_TITLE, BLOCK_SIZE, WORLD_HEIGHT, WORLD_WIDTH, SEED
 from game.core.camera import Camera
 from game.player.player import Player
 from game.player.player_controller import PlayerController
 from game.world.world import World
 from collections import deque
 from game.render.minimap import Minimap
+from game.world.weather_system import WeatherSystem
+from game.render.weather_view import WeatherView
+from game.world.wildfire import WildfireSystem
 
 YEAR_SECONDS = 1200  # one game year lasts 20 minutes
 
@@ -32,6 +35,11 @@ class Game:
         self._season: float = 0.0  # 0 to 1, one full year
 
         self._minimap: Minimap = Minimap(self._world.overview())
+        self._weather: WeatherSystem = WeatherSystem(WORLD_WIDTH, WORLD_HEIGHT, SEED)
+        self._weather_view: WeatherView = WeatherView()
+        self._dt: float = 0.0
+        self._damage_timer: float = 0.0
+        self._fires: WildfireSystem = WildfireSystem()
 
         # Debug info
         self._show_chunks : bool = False
@@ -68,10 +76,44 @@ class Game:
                 self._minimap.zoom(1)
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_EQUALS:
                 self._minimap.zoom(-1)
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_1:
+                pos = self._player.get_position() / BLOCK_SIZE
+                self._weather.spawn("tornado", pos.x, pos.y, self._weather.get_test_level())
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_2:
+                pos = self._player.get_position() / BLOCK_SIZE
+                self._weather.spawn("hurricane", pos.x, pos.y, self._weather.get_test_level())
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_3:
+                self._weather.toggle_forced()
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_4:
+                self._weather.toggle_snow()
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_LEFTBRACKET:
+                self._weather.change_test_level(-1)
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_RIGHTBRACKET:
+                self._weather.change_test_level(1)
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_5:
+                self._weather.trigger_cycle()
+            elif event.type == pygame.KEYDOWN and event.key in (pygame.K_6, pygame.K_7):
+                pos = self._player.get_position() / BLOCK_SIZE
+                kind = "blizzard" if event.key == pygame.K_6 else "sandstorm"
+                self._weather.spawn(kind, pos.x, pos.y, self._weather.get_test_level())
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_8:
+                pos = self._player.get_position() / BLOCK_SIZE
+                self._fires.start(pos.x + 8, pos.y, self._weather.get_test_level(), self._world)
 
     def update(self, dt : float):
         # Update game state
-        self._controller.handle_input(dt, self._world)
+        self._controller.handle_input(dt * self._weather.get_speed_factor(), self._world)
+        self._dt = dt
+        tile = self._player.get_position() / BLOCK_SIZE
+        self._weather.update(dt, tile.x, tile.y, self._season)
+        pull = pygame.Vector2(self._weather.get_pull(tile.x, tile.y))
+        if pull.length_squared() > 0:
+            self._player.move(pull / 300, dt, self._world)  # 300 = player speed
+        self._damage_timer -= dt
+        if self._damage_timer <= 0:  # storm damage a few times a second
+            self._damage_timer = 0.15
+            self._world.damage(self._weather.get_damage(tile.x, tile.y))
+        self._fires.update(dt, tile.x, tile.y, self._weather, self._world)
         self._camera.shift(self._player.wrap(self._world.size_px()))
         self._player.update()
         self._camera.adjust_center(*self._screen.get_size())
@@ -85,6 +127,8 @@ class Game:
         self._world.draw(self._screen, self._camera)
         feet = self._camera.apply(self._player.get_position()).y + 8
         self._world.draw_tall(self._screen, self._camera, feet, self._player.draw)
+        self._weather_view.draw(self._screen, self._camera, self._weather, self._dt)
+        self._weather_view.draw_fires(self._screen, self._camera, self._fires.get_fires())
 
         pos : pygame.Vector2 = self._player.get_position()
         text : str = f"X: {int(pos.x // BLOCK_SIZE)}, Y: {WORLD_HEIGHT - 1 - int(pos.y // BLOCK_SIZE)}"
@@ -93,6 +137,7 @@ class Game:
                 # get_rawtime() is how long the last frame's work took, not counting the FPS wait
         self._frame_times.append(self._clock.get_rawtime())
         self._minimap.draw(self._screen, self._player.get_position(), self._world.size_px())
+        self._minimap.draw_storms(self._screen, self._player.get_position(), self._world.size_px(), self._weather.get_storms() + self._fires.get_fires())
 
         if self._show_chunks:
             self._world.draw_debug(self._screen, self._camera)
@@ -101,6 +146,7 @@ class Game:
                 f"FPS: {self._clock.get_fps():.0f}",
                 f"Frame time: {self._clock.get_rawtime()} ms",
                 f"Slowest recent: {max(self._frame_times)} ms",
+                self._weather.describe(),
             ] + self._world.debug_info(self._player.get_position(), self._season)
 
             # Stack the lines under your X/Y text

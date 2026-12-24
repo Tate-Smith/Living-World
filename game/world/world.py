@@ -100,6 +100,17 @@ class World:
         if not drawn:
             draw_player(screen, camera)
 
+    def damage(self, hits: list):
+        # hits are (x, y, radius, strength) from the weather
+        for hit in hits:
+            self._map.damage(*hit)
+
+    def get_fuel(self, x: int, y: int):
+        return self._map.get_fuel(x, y)
+
+    def burn(self, x: int, y: int):
+        self._map.burn(x, y)
+
     def draw_debug(self, screen : pygame.Surface, camera : Camera):
         self._map.draw_debug(screen, camera)
 
