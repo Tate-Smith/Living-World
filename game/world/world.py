@@ -58,7 +58,9 @@ class World:
     def speed_at(self, pos : pygame.Vector2):
         # Returns the movement speed modifier at the given position, based on the terrain type
         tile : Terrain = self._map.get_tile(int(pos.x) // BLOCK_SIZE, int(pos.y) // BLOCK_SIZE)
-        return tile.get_speed() if tile else 1.0
+        if self._map.is_flooded(int(pos.x) // BLOCK_SIZE, int(pos.y) // BLOCK_SIZE):
+            return tile.get_speed() * 0.6  # wading
+        return tile.get_speed()
 
     def collides(self, pos : pygame.Vector2, r : int =10):
             # Checks if the player at position pos with radius r collides with any solid terrain
@@ -111,6 +113,25 @@ class World:
     def burn(self, x: int, y: int):
         self._map.burn(x, y)
 
+    def get_biome(self, x: int, y: int):
+        return biome_info(x, y, WORLD_WIDTH, WORLD_HEIGHT, self._seed)[0]
+
+    def set_look(self, snow: int, flood: int):
+        self._map.set_look(snow, flood)
+
+    def heal(self, seconds: float):
+        self._map.heal(seconds)
+
+    def draw_waves(self, screen: pygame.Surface, camera: Camera, strength: float):
+        self._map.draw_waves(screen, camera, strength)
+
+    def describe_water(self, pos: pygame.Vector2):
+        flooded = self._map.is_flooded(int(pos.x // BLOCK_SIZE), int(pos.y // BLOCK_SIZE))
+        return f"Flooded here: {'yes' if flooded else 'no'}"
+
+    def set_look(self, snow_patches: list, flood: int):
+        self._map.set_look(snow_patches, flood)
+
     def draw_debug(self, screen : pygame.Surface, camera : Camera):
         self._map.draw_debug(screen, camera)
 
@@ -137,7 +158,7 @@ class World:
             f"Chunks loaded: {loaded} ({drawn} drawn)",
             f"Chunk image memory: {memory_mb:.0f} MB",
             f"Terrain: {tile.get_name()}",
-            f"Terrain speed: {tile.get_speed():.0%}",
+            f"Terrain speed: {self.speed_at(pos):.0%}",
             f"Height: {self._map.get_height(tile_x, tile_y)}",
             f"Rock: {rock}, ore: {ore}",
             f"Season: {season:.2f}, temp: {temp:.1f} C, rain: {rain:.0f} mm/yr",

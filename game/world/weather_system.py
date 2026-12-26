@@ -9,19 +9,16 @@ from game.world.climate import temperature, band_angle
 from game.world.rainfall import rainfall
 from game.world.hydrology import GRID, water_map
 from game.world.world_generator import biome_info
-from game.world.storms import Storm
+from game.world.storms import Storm, STORM_TABLES
 
 # Forced rain levels for testing: off, then weakest to strongest
 FORCED = [None, 0.15, 0.4, 0.65, 0.85, 1.0]
 
 RARITY = 3             # each level is 3x rarer than the one below
 LAND_WEAKEN = 20       # seconds over land for a hurricane to lose a level
-CYCLE = {              # seconds between natural attempts
-    "tornado": (120, 240),
-    "hurricane": (240, 480),
-    "blizzard": (150, 300),
-    "sandstorm": (150, 300),
-}
+STORM_EVERY = (90 * 60, 150 * 60)  # seconds between storms that come your way
+FIRST_STORM = (15 * 60, 60 * 60)   # wait before the first one
+KINDS = ("tornado", "hurricane", "blizzard", "sandstorm")
 BIOMES_FOR = {         # where each storm can form
     "tornado": ("grassland", "savanna"),
     "blizzard": ("tundra", "taiga"),
@@ -49,13 +46,17 @@ class WeatherSystem:
         self._forced = 0          # testing: position in FORCED
         self._snow = False        # testing: make it snow anywhere
         self._level = 3           # testing: level of spawned storms
-        self._timers = {kind: self._rng.uniform(*every) for kind, every in CYCLE.items()}
-        self._seeking: dict = {}  # kind -> tries left to find a suitable spot
+        self._next_storm = self._rng.uniform(*FIRST_STORM)
+        self._tries = 0        # searches left for a place to form a storm
+        self._next_level = 1
         self._search_timer = 0.0
         self._ground_timer = 0.0
 
     def get_temperature(self):
         return self._temperature
+
+    def is_snow_forced(self):
+        return self._snow
 
     def get_intensity(self):
         return self._intensity
@@ -121,8 +122,11 @@ class WeatherSystem:
         self._snow = not self._snow
 
     def trigger_cycle(self):
-        # Testing: make the natural cycle try to spawn right now
-        self._timers = {kind: 0.0 for kind in self._timers}
+        # Testing: send a natural storm now
+        self._next_storm = 0.0
+
+    def get_wave_strength(self):
+        return min(1.0, math.hypot(*self._wind) / 45)  # 0 = calm, 1 = huge
 
     def spawn(self, kind: str, x: float, y: float, level: int = 0):
         # Testing: starts a storm just west of (x, y), heading east
@@ -277,50 +281,53 @@ class WeatherSystem:
         return self._rng.choices([1, 2, 3, 4, 5], weights=weights)[0]
 
     def _run_cycle(self, dt: float, x: float, y: float, season: float):
-        for kind, every in CYCLE.items():
-            self._timers[kind] -= dt
-            if self._timers[kind] > 0:
-                continue
-            self._timers[kind] = self._rng.uniform(*every)
-            in_season = kind != "hurricane" or 0.2 < season < 0.7
-            if in_season and not any(s.get_kind() == kind for s in self._storms):
-                self._seeking[kind] = 30
+        self._next_storm -= dt
+        if self._next_storm <= 0:
+            self._next_storm = self._rng.uniform(*STORM_EVERY)
+            self._next_level = self._random_level()
+            self._tries = 60
 
         # Checking a spot is slow, so only try one every few frames
         self._search_timer -= dt
-        if not self._seeking or self._search_timer > 0:
+        if self._tries <= 0 or self._search_timer > 0:
             return
         self._search_timer = 0.15
-        kind = next(iter(self._seeking))
-        spot = self._try_spot(kind, x, y, season)
-        self._seeking[kind] -= 1
-        if spot:
-            angle = self._rng.uniform(0, 2 * math.pi)  # any direction
-            self._storms.append(Storm(kind, *spot, angle, self._random_level()))
-        if spot or self._seeking[kind] <= 0:
-            del self._seeking[kind]
+        self._tries -= 1
+        storm = self._try_storm(self._rng.choice(KINDS), x, y, season)
+        if storm:
+            self._storms.append(storm)
+            self._tries = 0
+        elif self._tries == 0:
+            self._next_storm = 300  # nothing could form here, so try later
 
-    def _try_spot(self, kind: str, x: float, y: float, season: float):
-        # One random place. Returns it only if this storm can form there.
-        if kind == "hurricane":  # anywhere in the world
-            sx = self._rng.uniform(0, self._width)
-            sy = self._rng.uniform(0, self._height)
-        else:                    # near enough to show on the minimap
-            sx = (x + self._rng.uniform(-450, 450)) % self._width
-            sy = (y + self._rng.uniform(-450, 450)) % self._height
+    def _try_storm(self, kind: str, x: float, y: float, season: float):
+        # A storm that starts a short way off and heads for (x, y), or None
+        level = self._next_level
+        radius = STORM_TABLES[kind][level]["radius"]
+        distance = {"tornado": 50, "hurricane": radius * 1.1}.get(kind, radius * 1.2)
+        direction = self._rng.uniform(0, 2 * math.pi)
+        sx = (x + math.cos(direction) * distance) % self._width
+        sy = (y + math.sin(direction) * distance) % self._height
         xs, ys = np.array([sx]), np.array([sy])
         where = (xs, ys, self._width, self._height, self._seed)
         elev = elevation(*where)
         warmth = temperature(*where, elev, season)[0]
 
-        if kind == "hurricane":  # warm open ocean only
+        if kind == "hurricane":  # warm open ocean, in season
             ocean = water_map(self._width, self._height, self._seed)["ocean"]
             at_sea = ocean[int(sy * GRID / self._height), int(sx * GRID / self._width)]
-            return (sx, sy) if at_sea and warmth > 22 else None
+            if not (at_sea and warmth > 22 and 0.2 < season < 0.7):
+                return None
+        else:
+            if elev[0] <= 8:  # not on water or beaches
+                return None
+            too_cool = kind == "tornado" and (warmth < 12 or elev[0] > 600)
+            too_warm = kind == "blizzard" and warmth > 2
+            if too_cool or too_warm:
+                return None
+            biome = biome_info(int(sx), int(sy), self._width, self._height, self._seed)[0]
+            if biome not in BIOMES_FOR[kind]:
+                return None
 
-        if elev[0] <= 8:  # not on water or beaches
-            return None
-        if (kind == "tornado" and warmth < 12) or (kind == "blizzard" and warmth > 2):
-            return None
-        biome = biome_info(int(sx), int(sy), self._width, self._height, self._seed)[0]
-        return (sx, sy) if biome in BIOMES_FOR[kind] else None
+        aim = direction + math.pi + self._rng.uniform(-0.15, 0.15)  # back toward you
+        return Storm(kind, sx, sy, aim, level)

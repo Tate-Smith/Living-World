@@ -9,8 +9,9 @@ from game.render.minimap import Minimap
 from game.world.weather_system import WeatherSystem
 from game.render.weather_view import WeatherView
 from game.world.wildfire import WildfireSystem
+from game.world.environment import Environment
 
-YEAR_SECONDS = 1200  # one game year lasts 20 minutes
+YEAR_SECONDS = 120000  # one game year lasts 20 minutes
 
 class Game:
     # Owns all the objects and connects to them
@@ -40,6 +41,7 @@ class Game:
         self._dt: float = 0.0
         self._damage_timer: float = 0.0
         self._fires: WildfireSystem = WildfireSystem()
+        self._environment: Environment = Environment(WORLD_WIDTH, WORLD_HEIGHT)
 
         # Debug info
         self._show_chunks : bool = False
@@ -99,6 +101,8 @@ class Game:
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_8:
                 pos = self._player.get_position() / BLOCK_SIZE
                 self._fires.start(pos.x + 8, pos.y, self._weather.get_test_level(), self._world)
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_9:
+                self._environment.toggle_fast()
 
     def update(self, dt : float):
         # Update game state
@@ -114,6 +118,7 @@ class Game:
             self._damage_timer = 0.15
             self._world.damage(self._weather.get_damage(tile.x, tile.y))
         self._fires.update(dt, tile.x, tile.y, self._weather, self._world)
+        self._environment.update(dt, tile.x, tile.y, self._weather, self._world)
         self._camera.shift(self._player.wrap(self._world.size_px()))
         self._player.update()
         self._camera.adjust_center(*self._screen.get_size())
@@ -125,6 +130,7 @@ class Game:
         # Draw everything
         self._screen.fill("black")
         self._world.draw(self._screen, self._camera)
+        self._world.draw_waves(self._screen, self._camera, self._weather.get_wave_strength())
         feet = self._camera.apply(self._player.get_position()).y + 8
         self._world.draw_tall(self._screen, self._camera, feet, self._player.draw)
         self._weather_view.draw(self._screen, self._camera, self._weather, self._dt)
@@ -147,6 +153,8 @@ class Game:
                 f"Frame time: {self._clock.get_rawtime()} ms",
                 f"Slowest recent: {max(self._frame_times)} ms",
                 self._weather.describe(),
+                self._environment.describe(),
+                self._world.describe_water(self._player.get_position()),
             ] + self._world.debug_info(self._player.get_position(), self._season)
 
             # Stack the lines under your X/Y text
