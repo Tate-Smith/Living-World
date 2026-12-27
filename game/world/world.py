@@ -15,13 +15,15 @@ from game.world.rainfall import rainfall
 from game.world.hydrology import water_map
 from game.world.world_generator import biome_info
 from game.world.overview import overview
+from game.world.growth import RegionalGrowth
 
 class World:
     def __init__(self, seed=42):
         self._seed = seed  # remembered so other methods can use it
         self._map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed=seed)
+        self._growth: RegionalGrowth = RegionalGrowth(WORLD_WIDTH, WORLD_HEIGHT, seed)
         water_map(WORLD_WIDTH, WORLD_HEIGHT, seed)  # do the slow water step at startup
-
+        
     def overview(self):
         return overview(WORLD_WIDTH, WORLD_HEIGHT, self._seed, 1024)
 
@@ -124,8 +126,17 @@ class World:
     def set_look(self, snow_patches: list, flood: int):
         self._map.set_look(snow_patches, flood)
 
-    def heal(self, seconds: float):
-        self._map.heal(seconds)
+    def heal(self, elapsed: float, season: float, x: float, y: float, wetness: float) -> None:
+        # (x, y) is the player's tile
+        self._growth.prepare(self._map.damaged_spots(), season)
+
+        def rate_for(tile_x: int, tile_y: int) -> float:
+            return self._growth.rate(tile_x, tile_y, x, y, wetness)
+
+        self._map.heal(elapsed, rate_for)
+
+    def is_sapling(self, x: int, y: int) -> bool:
+        return self._map.is_sapling(x, y)
 
     def get_plant_name(self, x: int, y: int):
         # The plant on a tile, or None

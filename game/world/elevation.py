@@ -87,10 +87,3 @@ def terrain_ids(elev: np.ndarray, xs: np.ndarray, ys: np.ndarray, world_w: int,
     q = volcano_distance(xs, ys, world_w, world_h, seed)
     ids = np.where((q < 0.5) & (elev > 8), TERRAINS.index(VOLCANIC), ids)  # dark slopes
     return np.where((q < 0.07) & (elev > 8), TERRAINS.index(LAVA), ids)    # crater lava
-
-def generate(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: int):
-    # What the Map needs for each tile: a terrain id and a ledge level
-    elev = elevation(xs, ys, world_w, world_h, seed)
-    ids = terrain_ids(elev, xs, ys, world_w, world_h, seed)
-    heights = (np.maximum(elev, 0) // LEVEL_METERS).astype(int)
-    return ids, heights

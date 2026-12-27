@@ -9,6 +9,7 @@ from game.world.chunk import Chunk
 from game.world.world_generator import generate, ALL_TERRAINS as TERRAINS
 from game.render.tileset import TileSet
 from game.world.plants import PLANTS, TUFT, SHRUB, FLOWER
+from typing import Callable
 
 WATER_NAMES = ("water", "deep water", "lake", "river")
 # How long damage lasts, in "growth seconds" (damp, warm weather counts faster)
@@ -438,22 +439,30 @@ class Map:
         if chunk.get_surface() is not None:
             self._render_chunk(chunk)  # so the plant disappears right away
 
-    def heal(self, seconds: float):
-        # Ages the damage, and grows things back when enough time has passed
-        redraw = set()
+    def damaged_spots(self) -> list[tuple[int, int]]:
+        return [*self._scars, *self._burnt, *self._cleared]
+
+    def is_sapling(self, x: int, y: int) -> bool:
+        # True if a tree is still regrowing on this tile
+        spot = (x % self._width, y % self._height)
+        return spot in self._cleared and PLANTS[self._cleared[spot][0]].is_solid()
+
+    def heal(self, elapsed: float, rate_for: Callable[[int, int], float]) -> None:
+        # Ages the damage at each tile's own local rate
+        redraw: set = set()
         charred = set(self._burnt)  # to see which tiles finish healing now
 
         # Scars and char marks simply disappear
         for marks, limit in ((self._scars, SCAR_HEALS), (self._burnt, BURN_HEALS)):
             for spot in list(marks):
-                marks[spot] += seconds
+                marks[spot] += elapsed * rate_for(*spot)
                 if marks[spot] >= limit:
                     del marks[spot]
                     redraw.add(spot)
 
         # Cleared plants grow back in stages
         for spot, entry in list(self._cleared.items()):
-            entry[1] += seconds
+            entry[1] += elapsed * rate_for(*spot)
             if spot in self._burnt:
                 continue  # nothing grows until the char is gone
             stage = self._stage(entry)
@@ -470,11 +479,11 @@ class Map:
         for spot in charred - set(self._burnt):
             self._bloom(spot, redraw)
 
-        self._seed_timer += seconds
+        self._seed_timer += elapsed
         while self._seed_timer >= SEED_EVERY:
             self._seed_timer -= SEED_EVERY
             for _ in range(SEEDS_PER_ROUND):
-                self._spread()
+                self._spread(rate_for)
 
         for x, y in redraw:  # forget how those chunks look, so they're redrawn
             self._looks.pop((x // CHUNK_SIZE, y // CHUNK_SIZE), None)
@@ -490,7 +499,7 @@ class Map:
             chunk.get_plants()[ly][lx] = FLOWER
             redraw.add(spot)
 
-    def _spread(self):
+    def _spread(self, rate_for: Callable[[int, int], float]) -> None:
         # One seed: a random plant tries to reach the ground next to it
         if not self._chunks or len(self._planted) >= MAX_PLANTED:
             return
@@ -518,6 +527,9 @@ class Map:
         trees = sum(PLANTS[p].is_solid() for p in around)
         if len(around) > 3 or (PLANTS[parent].is_solid() and trees > 1):
             return
+
+        if random.random() >= rate_for(*spot):
+            return  # too cold or dry for this seed to take
 
         # A seedling is just a cleared tile that will grow into this plant
         self._planted[spot] = parent

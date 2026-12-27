@@ -5,13 +5,17 @@ import pygame
 from game.core.settings import BLOCK_SIZE, WORLD_WIDTH, WORLD_HEIGHT
 from game.entities.entity import Entity
 from game.entities.species import Species
-from game.entities.survival import BIG, SMALL, HUNGER_SECONDS, HUNGRY, TIRES_AFTER, TIRED_SPEED, GROW_UP, BREED_WAIT, GRAZE_PLANTS
+from game.entities.survival import (BIG, SMALL, HUNGER_SECONDS, HUNGRY, TIRES_AFTER, TIRED_SPEED, GROW_UP,
+                                    BREED_WAIT, GRAZE_PLANTS, STARVE_SECONDS, HUNTER_STARVE_SECONDS,
+                                    FORAGE_EVERY, WATER_FOOD_SECONDS, SCRAPS, DEFAULT_SCRAPS, lifespan_of)
 from game.world.world import World
 from game.systems.weather_system import shortest
+from typing import Callable
 
 WATER = ("water", "deep water", "lake", "river")
 RADIUS = 8  # collision size in pixels
 THINK_EVERY = 0.2  # seconds between decisions, to save time
+NEARBY = tuple((dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1))  # tiles within reach
 DANGERS = ("Fire", "Tornado")  # everything runs from these
 FLEE_DISTANCE = 16 * BLOCK_SIZE  # how far to keep running once out of sight of danger
 
@@ -39,6 +43,9 @@ class Animal(Entity):
         self._breed_wait = random.uniform(120, BREED_WAIT)
         self._flee_left = 0.0                  # pixels still to run
         self._resting = False                  # asleep for this part of the day
+        self._starving: float = 0.0  # seconds spent completely starving
+        self._forage_in: float = 0.0
+        self._lifespan: float = lifespan_of(species.name) * random.uniform(0.8, 1.2)
 
     # ---------- Questions other code asks ----------
 
@@ -81,37 +88,79 @@ class Animal(Entity):
 
     # ---------- Needs ----------
 
-    def live(self, dt: float, world: World, appetite: float = 1.0):
-        # Time passing: age, hunger, tiredness and grazing
+    def live(self, dt: float, world: World, appetite: float = 1.0) -> None:
+        # Time passing: age, hunger, tiredness and eating
         self._age += dt
         self._breed_wait -= dt
-        self._hunger = min(1.0, self._hunger + appetite * dt / HUNGER_SECONDS)
-        if self._resting:  # sleeping uses little energy (this cancels 70%)
-            self._hunger = max(0.0, self._hunger - 0.7 * appetite * dt / HUNGER_SECONDS)
+        rate = appetite * (0.3 if self._resting else 1.0)  # sleeping uses little
+        self._hunger = min(1.0, self._hunger + rate * dt / HUNGER_SECONDS)
 
         # Tiredness builds while fleeing and wears off half as fast
         self._tired = self._tired + dt if self._fleeing else max(0.0, self._tired - dt / 2)
 
+        # The starving clock only resets after a real meal
+        if self._hunger >= 1.0:
+            self._starving += dt
+        elif self._hunger < HUNGRY:
+            self._starving = 0.0
+
         if self._species.hunts or self._fleeing or not self.is_hungry():
             return  # predators only eat what they catch
-        tile = (int(self._position.x // BLOCK_SIZE), int(self._position.y // BLOCK_SIZE))
         if not self._near_loaded(self._position, world):
             return
-        if self._action == "idle" and world.get_plant_name(*tile) in GRAZE_PLANTS:
-            world.harvest(*tile)  # eaten! It grows back through succession.
-            self.feed()
-        else:                     # nibbling whatever is around
-            self._hunger -= dt / 60
+        if self._swimming:
+            self._hunger = max(0.0, self._hunger - dt / WATER_FOOD_SECONDS)
+            return
+
+        self._forage_in -= dt
+        if self._forage_in <= 0:
+            self._forage_in = FORAGE_EVERY
+            if self._eat_nearby_plant(world):
+                return
+
+        # Nothing to graze, so make do with scraps from the ground
+        tile = (int(self._position.x // BLOCK_SIZE), int(self._position.y // BLOCK_SIZE))
+        share = SCRAPS.get(world.get_tile_name(*tile), DEFAULT_SCRAPS)
+        self._hunger = max(0.0, self._hunger - share * rate * dt / HUNGER_SECONDS)
+
+    def _eat_nearby_plant(self, world: World) -> bool:
+        tx, ty = int(self._position.x // BLOCK_SIZE), int(self._position.y // BLOCK_SIZE)
+        for dx, dy in NEARBY:
+            x, y = tx + dx, ty + dy
+            if world.get_plant_name(x, y) in GRAZE_PLANTS and not world.is_sapling(x, y):
+                world.harvest(x, y)  # it grows back later
+                self.feed()
+                return True
+        return False
+
+    def death_cause(self) -> str | None:
+        # "old age", "hunger", or None if it's still going
+        if self._age >= self._lifespan:
+            return "old age"
+        limit = HUNTER_STARVE_SECONDS if self._species.hunts else STARVE_SECONDS
+        return "hunger" if self._starving >= limit else None
+
+    def catch_up(self, elapsed: float) -> None:
+        # A cheap stand-in for the time spent unloaded
+        self._age += elapsed
+        self._breed_wait = max(0.0, self._breed_wait - elapsed)
+        if elapsed > HUNGER_SECONDS:
+            self._hunger = random.uniform(0.0, 0.7)
+            self._starving = 0.0
+            self._flee_left, self._fleeing = 0.0, False
 
     # ---------- Decisions ----------
 
-    def think(self, dt: float, others: list):
+    def think(self, dt: float, look_around: Callable[[], list]) -> None:
+        # look_around returns [(name, position)], and is only called when needed
         # others = [(name, position)] of everything that might matter to it
         self._timer -= dt
         self._think_in -= dt
         if self._think_in > 0:
             return
         self._think_in = THINK_EVERY
+
+        others = look_around()
 
         species = self._species
         sight = species.sight * BLOCK_SIZE
@@ -169,14 +218,19 @@ class Animal(Entity):
     def set_resting(self, resting: bool):
         self._resting = resting
 
-    def get_state(self):
-        return {"species": self._species.name, "x": self._position.x, "y": self._position.y, "home": self._home, "variant": self._variant, "age": self._age,
-                "hunger": self._hunger, "breed_wait": self._breed_wait}
+    def get_state(self) -> dict:
+        return {"species": self._species.name, "x": self._position.x, "y": self._position.y,
+                "home": self._home, "variant": self._variant, "age": self._age,
+                "hunger": self._hunger, "breed_wait": self._breed_wait,
+                "starving": self._starving, "lifespan": self._lifespan}
 
-    def load_state(self, state: dict):
+    def load_state(self, state: dict) -> None:
         self._variant = state["variant"]
         self._hunger = state["hunger"]
         self._breed_wait = state["breed_wait"]
+        # Older saves don't have these two
+        self._starving = state.get("starving", 0.0)
+        self._lifespan = state.get("lifespan", self._lifespan)
 
     # ---------- Movement ----------
 

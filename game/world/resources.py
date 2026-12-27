@@ -18,4 +18,5 @@ HARVEST = {
     "iron ore":    (5, "iron", 2),
     "copper ore":  (5, "copper", 2),
     "gold ore":    (6, "gold", 1),
+    "loose rock":  (1, "stone", 1),
 }

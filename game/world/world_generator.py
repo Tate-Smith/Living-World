@@ -6,7 +6,6 @@ from game.world.climate import temperature
 from game.world.rainfall import rainfall
 from game.world.rivers import river_tiles, lake_levels, inland
 from game.world.soil import soil
-from game.world.biome import classify, BIOME_NAMES
 from game.world.plants import place_plants
 from game.world.geology import noise_layer
 from game.world.biome import classify, BIOMES, BIOME_NAMES

@@ -14,11 +14,24 @@ BREED_DISTANCE = 64    # how close two parents must be, in pixels
 CARCASS_SECONDS = 1200 # remains last 20 minutes unless collected
 REPOPULATE = 1200      # seconds before an emptied area gets new animals
 GRAZE_PLANTS = ("tuft", "flower", "shrub", "reeds")
+STARVE_SECONDS = 600          # how long a grazer lasts once completely starving
+HUNTER_STARVE_SECONDS = 1800  # hunters last longer between catches
+FORAGE_EVERY = 1.0            # seconds between searches for a plant
+WATER_FOOD_SECONDS = 60       # feeding in water (weed, plankton, insects)
+# Share of hunger offset by scraps when no plant is near. Below 1 = slowly starving.
+SCRAPS = {"sand": 1.5, "desert": 1.1, "snow": 0.9, "ice": 0.9, "rock": 0.9}
+DEFAULT_SCRAPS = 0.5
 
 BIG = ("Elephant", "Giraffe", "Cow", "Horse", "Brown bear", "Black bear", "Polar bear",
        "Zebra", "Shark", "Crocodile", "Alligator", "Reindeer", "Deer", "Dolphin")
 SMALL = ("Rabbit", "Squirrel", "Meerkat", "Bullfrog", "Salamander", "Small fish",
          "Salmon", "Trout", "Crab", "Chicken", "Arctic hare", "Parrot", "Toucan", "Turtle")
+
+def lifespan_of(name: str) -> float:
+    # Seconds. One game year is 120000.
+    if name in SMALL:
+        return 60000
+    return 360000 if name in BIG else 180000
 
 # Awake at night, resting by day
 NOCTURNAL = ("Wolf", "Fox", "Arctic fox", "Snowy owl", "Raccoon", "Jaguar", "Lion",

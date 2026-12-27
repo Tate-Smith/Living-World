@@ -1,6 +1,6 @@
 import pygame
 from collections import deque
-from game.core.settings import DISPLAY_WIDTH, DISPLAY_HEIGHT, FPS, GAME_TITLE, BLOCK_SIZE, WORLD_HEIGHT, WORLD_WIDTH, SEED
+from game.core.settings import DISPLAY_WIDTH, DISPLAY_HEIGHT, FPS, GAME_TITLE, BLOCK_SIZE, WORLD_HEIGHT, WORLD_WIDTH, SEED, MAX_DT
 from game.core.camera import Camera
 from game.player.player import Player
 from game.player.player_controller import PlayerController
@@ -63,6 +63,7 @@ class Game:
         # Saving
         self._saves: SaveSystem = SaveSystem(SAVE_PATH, SEED)
         self._autosave_timer: float = AUTOSAVE_SECONDS
+        self._paused: bool = False
         self._load_game()  # must come after every system exists
 
     def _save_game(self):
@@ -82,13 +83,22 @@ class Game:
         data = self._saves.load()
         if data is None:
             return  # a new game
-        self._season = data["season"]
-        self._time.set_time(data["time"])
-        self._inventory.load_state(data["inventory"])
-        self._world.load_state(data["world"])
-        self._environment.load_state(data["environment"])
-        self._animals.load_state(data["animals"])
-        self._player.set_position(*data["player"])
+
+        # Only load what the file has, so older saves survive new features
+        self._season = data.get("season", self._season)
+        if "time" in data:
+            self._time.set_time(data["time"])
+        loaders = (
+            ("inventory", self._inventory.load_state),
+            ("world", self._world.load_state),
+            ("environment", self._environment.load_state),
+            ("animals", self._animals.load_state),
+        )
+        for key, load_state in loaders:
+            if key in data:
+                load_state(data[key])
+        if "player" in data:
+            self._player.set_position(*data["player"])
         self._camera.snap_to(self._player.get_position())
 
     def run(self):
@@ -98,39 +108,59 @@ class Game:
 
         while self._running:
             self.handle_events()
-            self.update(dt)
+            if self._paused:
+                self._dt = 0.0  # freezes rain and snow too
+            else:
+                self.update(dt)
             self.draw()
-            dt = self._clock.tick(FPS) / 1000  # milliseconds to seconds
+            # Keep ticking while paused, so dt doesn't pile up
+            dt = min(self._clock.tick(FPS) / 1000, MAX_DT)
         self._save_game()  # save on the way out
         pygame.quit()
 
     def handle_events(self):
-        # Controls: WASD or arrows move, E harvest, M minimap, - and = zoom,
-        # C debug menu, F5 save, Esc fullscreen
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self._running = False
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-                pygame.display.toggle_fullscreen()
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_c:
-                self._show_chunks = not self._show_chunks  # toggle the debug menu
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_m:
-                self._minimap.toggle()
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_MINUS:
-                self._minimap.zoom(1)
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_EQUALS:
-                self._minimap.zoom(-1)
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_F5:
-                self._save_game()
-                self._message = "Game saved"
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_e:
-                found = self._animals.scavenge(self._player.get_position())
-                if found:  # remains come first, then plants
-                    for resource, amount in found:
-                        self._inventory.add(resource, amount)
-                    self._message = ", ".join(f"+{amount} {resource}" for resource, amount in found)
-                else:
-                    self._message = self._harvester.use(self._player.get_position(), self._world)
+            elif event.type == pygame.KEYDOWN:
+                self._handle_key(event.key)
+
+    def _handle_key(self, key: int):
+        # Esc pause, F11 fullscreen, E harvest, M minimap, - and = zoom,
+        # C debug menu, F5 save
+        if key == pygame.K_ESCAPE:
+            self._paused = not self._paused
+        elif key == pygame.K_F11:
+            pygame.display.toggle_fullscreen()
+        elif key == pygame.K_c:
+            self._show_chunks = not self._show_chunks
+        elif key == pygame.K_m:
+            self._minimap.toggle()
+        elif key == pygame.K_MINUS:
+            self._minimap.zoom(1)
+        elif key == pygame.K_EQUALS:
+            self._minimap.zoom(-1)
+        elif key == pygame.K_F5:
+            self._save_game()
+            self._message = "Game saved"
+        elif key == pygame.K_e and not self._paused:
+            self._interact()
+
+    def _interact(self):
+        # Remains come first, then plants
+        found = self._animals.scavenge(self._player.get_position())
+        if found:
+            for resource, amount in found:
+                self._inventory.add(resource, amount)
+            self._message = ", ".join(f"+{amount} {resource}" for resource, amount in found)
+        else:
+            self._message = self._harvester.use(self._player.get_position(), self._world)
+
+    def _draw_pause(self):
+        # Dim the frozen game and put a label in the middle
+        self._screen.fill((110, 110, 110), special_flags=pygame.BLEND_RGB_MULT)
+        label = self._font.render("Paused - press Esc to resume", True, "white")
+        self._screen.blit(label, label.get_rect(center=self._screen.get_rect().center))
 
     def update(self, dt: float):
         # Player movement
@@ -148,7 +178,7 @@ class Game:
             self._damage_timer = 0.15
             self._world.damage(self._weather.get_damage(tile.x, tile.y))
         self._fires.update(dt, tile.x, tile.y, self._weather, self._world)
-        self._environment.update(dt, tile.x, tile.y, self._weather, self._world)
+        self._environment.update(dt, tile.x, tile.y, self._weather, self._world, self._season)
 
         # Wrap around the world, follow with the camera, load chunks
         self._camera.shift(self._player.wrap(self._world.size_px()))
@@ -200,6 +230,7 @@ class Game:
                 f"Slowest recent: {max(self._frame_times)} ms",
                 self._weather.describe(),
                 self._environment.describe(),
+                self._animals.describe(),
                 self._world.describe_water(self._player.get_position()),
             ] + self._world.debug_info(self._player.get_position(), self._season)
 
@@ -214,4 +245,6 @@ class Game:
             if line:
                 image = self._font.render(line, True, "white", "black")
                 self._screen.blit(image, (10, bottom - 30 - i * 24))
+        if self._paused:
+            self._draw_pause()
         pygame.display.flip()
