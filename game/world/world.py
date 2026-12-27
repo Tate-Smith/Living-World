@@ -1,67 +1,174 @@
+# World is the "front door" to the map. Other systems ask World,
+# and World asks Map, so they never need to know about chunks.
+
 import random
 import pygame
 from game.core.settings import BLOCK_SIZE, CHUNK_SIZE, WORLD_WIDTH, WORLD_HEIGHT, SPAWN_RADIUS
 from game.world.map import Map
-from game.world.terrain import Terrain
+from game.world.terrain import Terrain, GRASS
 from game.core.camera import Camera
+from game.world.geology import geology_at
+import numpy as np
+from game.world.elevation import elevation
+from game.world.climate import temperature
+from game.world.rainfall import rainfall
+from game.world.hydrology import water_map
+from game.world.world_generator import biome_info
+from game.world.overview import overview
 
 class World:
     def __init__(self, seed=42):
+        self._seed = seed  # remembered so other methods can use it
         self._map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed=seed)
+        water_map(WORLD_WIDTH, WORLD_HEIGHT, seed)  # do the slow water step at startup
+
+    def overview(self):
+        return overview(WORLD_WIDTH, WORLD_HEIGHT, self._seed, 1024)
 
     def size_px(self):
         # Returns the size of the world in pixels
         return pygame.Vector2(WORLD_WIDTH * BLOCK_SIZE, WORLD_HEIGHT * BLOCK_SIZE)
 
     def find_spawn(self):
-        # Finds a random spawn point in the center of the world that is not colliding with solid terrain
-        cx, cy = WORLD_WIDTH // 2, WORLD_HEIGHT // 2
-        spots : list = [pygame.Vector2(x + 0.5, y + 0.5) * BLOCK_SIZE
-                for x in range(cx - SPAWN_RADIUS, cx + SPAWN_RADIUS)
-                for y in range(cy - SPAWN_RADIUS, cy + SPAWN_RADIUS)]
-        free : list = [p for p in spots if not self.collides(p, r=16)]
-        return random.choice(free) if free else self.size_px() / 2
+        # Picks random tiles until one is on open grassland, so you never
+        # start in water, in lava or on a mountaintop.
+        # Seeded, so the same world always gives the same spawn point.
+        rng = random.Random(self._seed)
+        for _ in range(10000):
+            x, y = rng.randrange(WORLD_WIDTH), rng.randrange(WORLD_HEIGHT)
+
+            # Check the tile and four tiles 8 away, to avoid tiny sandbars
+            spots = [(x, y), (x - 8, y), (x + 8, y), (x, y - 8), (x, y + 8)]
+            pos = pygame.Vector2(x + 0.5, y + 0.5) * BLOCK_SIZE
+            if (all(self._map.get_tile(tx, ty) is GRASS for tx, ty in spots) and not self.collides(pos, r=16)):
+                return pos  # tile center
+        raise RuntimeError("No grassland found to spawn on")
 
     def can_move(self, old_pos : pygame.Vector2, new_pos : pygame.Vector2, r : int):
-        # Checks if the player can move from old_pos to new_pos without colliding with solid terrain, and if climbing is allowed
-        if self.collides(new_pos, r):
+        # A tree can regrow on top of you, so always let you walk out of one
+        if self.collides(new_pos, r) and not self.collides(old_pos, r):
             return False
-        
+
         climb : int = self._ground_height(new_pos, r) - self._ground_height(old_pos, r)
         return climb <= 1  # step up 1 level automatically, never 2 or more
 
     def _ground_height(self, pos : pygame.Vector2, r : int):
         # The highest tile under any part of the player
-        xs : int = range(int(pos.x - r) // BLOCK_SIZE, int(pos.x + r - 1) // BLOCK_SIZE + 1)
-        ys : int = range(int(pos.y - r) // BLOCK_SIZE, int(pos.y + r - 1) // BLOCK_SIZE + 1)
+        xs : range = range(int(pos.x - r) // BLOCK_SIZE, int(pos.x + r - 1) // BLOCK_SIZE + 1)
+        ys : range = range(int(pos.y - r) // BLOCK_SIZE, int(pos.y + r - 1) // BLOCK_SIZE + 1)
         return max(self._map.get_height(x, y) for y in ys for x in xs)
 
     def speed_at(self, pos : pygame.Vector2):
-        # Returns the movement speed modifier at the given position, based on the terrain type
+        # Movement speed modifier here, based on terrain and flooding
         tile : Terrain = self._map.get_tile(int(pos.x) // BLOCK_SIZE, int(pos.y) // BLOCK_SIZE)
-        return tile.get_speed() if tile else 1.0
+        if self._map.is_flooded(int(pos.x) // BLOCK_SIZE, int(pos.y) // BLOCK_SIZE):
+            return tile.get_speed() * 0.6  # wading
+        return tile.get_speed()
 
-    def collides(self, pos : pygame.Vector2, r : int =10):
-            # Checks if the player at position pos with radius r collides with any solid terrain
-            xs : int = range(int(pos.x - r) // BLOCK_SIZE, int(pos.x + r - 1) // BLOCK_SIZE + 1)
-            ys : int = range(int(pos.y - r) // BLOCK_SIZE, int(pos.y + r - 1) // BLOCK_SIZE + 1)
+    def collides(self, pos : pygame.Vector2, r : int = 10):
+        # True if a circle of radius r at pos touches solid terrain or a tree
+        xs : range = range(int(pos.x - r) // BLOCK_SIZE, int(pos.x + r - 1) // BLOCK_SIZE + 1)
+        ys : range = range(int(pos.y - r) // BLOCK_SIZE, int(pos.y + r - 1) // BLOCK_SIZE + 1)
 
-            tiles : list = (self._map.get_tile(x, y) for y in ys for x in xs)
+        tiles = (self._map.get_tile(x, y) for y in ys for x in xs)
+        if any(t is None or t.get_solid() for t in tiles):
+            return True
+        plants = (self._map.get_plant(x, y) for y in ys for x in xs)
+        return any(p is not None and p.is_solid() for p in plants)
 
-            return any(t is None or t.get_solid() for t in tiles)    
-    
-    def draw(self, screen : pygame.surface, camera : Camera):
-            # Draws the world to the screen, based on the camera's offset
-            self._map.draw(screen, camera)
+    def draw(self, screen : pygame.Surface, camera : Camera):
+        # Draws the world to the screen, based on the camera's offset
+        self._map.draw(screen, camera)
 
-    def update(self, view_size : tuple, camera : Camera) :
+    def update(self, view_size : tuple, camera : Camera):
         # Loads and unloads chunks as the camera moves
         self._map.update(view_size=view_size, camera=camera)
+
+    def draw_tall(self, screen: pygame.Surface, camera: Camera, feet: float, draw_player, animals: list):
+        plants = self._map.tall_plants(screen.get_size(), camera)
+        # Animals are sorted in with the plants, so trees can hide them
+        plants = sorted(plants + animals, key=lambda item: item[0])
+
+        # Ground cover (one tile or shorter) always goes underneath the player
+        for foot, image, rect in plants:
+            if rect.height <= BLOCK_SIZE:
+                screen.blit(image, rect)
+
+        # Taller plants are in front only if their base is below your feet
+        drawn = False
+        for foot, image, rect in plants:
+            if rect.height > BLOCK_SIZE:
+                if not drawn and foot > feet:
+                    draw_player(screen, camera)
+                    drawn = True
+                screen.blit(image, rect)
+        if not drawn:
+            draw_player(screen, camera)
+
+    # ---------- Things other systems do to the world ----------
+
+    def damage(self, hits: list):
+        # hits are (x, y, radius, strength) from the weather
+        for hit in hits:
+            self._map.damage(*hit)
+
+    def get_fuel(self, x: int, y: int):
+        return self._map.get_fuel(x, y)
+
+    def burn(self, x: int, y: int):
+        self._map.burn(x, y)
+
+    def get_biome(self, x: int, y: int):
+        return biome_info(x, y, WORLD_WIDTH, WORLD_HEIGHT, self._seed)[0]
+
+    def set_look(self, snow_patches: list, flood: int):
+        self._map.set_look(snow_patches, flood)
+
+    def heal(self, seconds: float):
+        self._map.heal(seconds)
+
+    def get_plant_name(self, x: int, y: int):
+        # The plant on a tile, or None
+        plant = self._map.get_plant(x, y)
+        return plant.get_name() if plant else None
+
+    def harvest(self, x: int, y: int):
+        # Removes a plant. It will grow back.
+        self._map.harvest(x, y)
+
+    def draw_waves(self, screen: pygame.Surface, camera: Camera, strength: float):
+        self._map.draw_waves(screen, camera, strength)
+
+    # ---------- Animals ----------
+
+    def is_loaded(self, x: int, y: int):
+        return self._map.is_loaded(x, y)
+
+    def loaded_chunks(self):
+        return self._map.loaded_chunks()
+
+    def get_tile_name(self, x: int, y: int):
+        return self._map.get_tile(x, y).get_name()
+
+    def get_height(self, x: int, y: int):
+        return self._map.get_height(x, y)
+
+    # ---------- Debug ----------
+
+    def get_state(self):
+        return self._map.get_state()
+
+    def load_state(self, state: dict):
+        self._map.load_state(state)
+
+    def describe_water(self, pos: pygame.Vector2):
+        flooded = self._map.is_flooded(int(pos.x // BLOCK_SIZE), int(pos.y // BLOCK_SIZE))
+        return f"Flooded here: {'yes' if flooded else 'no'}"
 
     def draw_debug(self, screen : pygame.Surface, camera : Camera):
         self._map.draw_debug(screen, camera)
 
-    def debug_info(self, pos : pygame.Vector2):
+    def debug_info(self, pos: pygame.Vector2, season: float):
         tile_x, tile_y = int(pos.x // BLOCK_SIZE), int(pos.y // BLOCK_SIZE)
         tile = self._map.get_tile(tile_x, tile_y)
         loaded, drawn, memory_mb = self._map.chunk_stats()
@@ -70,11 +177,23 @@ class World:
         chunk_x = tile_x // CHUNK_SIZE
         chunk_y = WORLD_HEIGHT // CHUNK_SIZE - 1 - tile_y // CHUNK_SIZE
 
+        rock, ore = geology_at(tile_x, tile_y, WORLD_WIDTH, WORLD_HEIGHT, self._seed)
+
+        xs, ys = np.array([tile_x]), np.array([tile_y])
+        world = (xs, ys, WORLD_WIDTH, WORLD_HEIGHT, self._seed)
+        temp = temperature(*world, elevation(*world), season)[0]
+        rain = rainfall(*world, season)[0]
+
+        biome, moisture, fertility = biome_info(tile_x, tile_y, WORLD_WIDTH, WORLD_HEIGHT, self._seed)
+
         return [
             f"Chunk: {chunk_x}, {chunk_y}",
             f"Chunks loaded: {loaded} ({drawn} drawn)",
             f"Chunk image memory: {memory_mb:.0f} MB",
-            f"Terrain: {tile._name}",
-            f"Terrain speed: {tile.get_speed():.0%}",
+            f"Terrain: {tile.get_name()}",
+            f"Terrain speed: {self.speed_at(pos):.0%}",
             f"Height: {self._map.get_height(tile_x, tile_y)}",
+            f"Rock: {rock}, ore: {ore}",
+            f"Season: {season:.2f}, temp: {temp:.1f} C, rain: {rain:.0f} mm/yr",
+            f"Biome: {biome}, moisture: {moisture:.0%}, fertility: {fertility:.0%}",
         ]

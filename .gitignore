@@ -22,6 +22,14 @@ venv/
 .pytest_cache/
 .coverage
 htmlcov/
+preview.py
+test_noise.py
+preview.png
+geology.png
+rain.png
+temperature.png
+water.png
+biomes.png
 
 # Build and distribution files
 build/
