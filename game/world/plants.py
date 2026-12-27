@@ -4,9 +4,13 @@ import numpy as np
 from game.world.noise import _lattice
 
 class Plant:
-    def __init__(self, name: str, solid: bool = False):
-        self._name = name    # also the image file name
-        self._solid = solid  # True = you can't walk through it
+    def __init__(self, name: str, solid: bool = False, mineral: bool = False):
+        self._name = name        # also the image file name
+        self._solid = solid      # True = you can't walk through it
+        self._mineral = mineral  # rock: never burns, storm-breaks or regrows
+
+    def is_mineral(self):
+        return self._mineral
 
     def get_name(self):
         return self._name
@@ -23,8 +27,14 @@ PLANTS = [None,
           Plant("shrub"),
           Plant("tuft"),
           Plant("reeds"),
-          Plant("flower")]
+          Plant("flower"),
+          Plant("boulder", True, True),
+          Plant("coal ore", True, True),
+          Plant("iron ore", True, True),
+          Plant("copper ore", True, True),
+          Plant("gold ore", True, True)]
 OAK, PINE, JUNGLE, CACTUS, SHRUB, TUFT, REEDS, FLOWER = range(1, 9)
+BOULDER, COAL_ORE, IRON_ORE, COPPER_ORE, GOLD_ORE = range(9, 14)
 
 def place_plants(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: int, biome: np.ndarray, fertility: np.ndarray, biomes: list):
     # One repeatable random number per tile decides what grows there

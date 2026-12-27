@@ -62,6 +62,17 @@ class Environment:
             best = max(best, depth * min(1.0, edge * 4))  # thins at the edge
         return best
 
+    def get_state(self):
+        return {"snow": [patch.get_area() for patch in self._patches], "wetness": self._wetness}
+
+    def load_state(self, state: dict):
+        self._patches = []
+        for x, y, radius, depth in state["snow"]:
+            patch = SnowPatch(x, y, radius)
+            patch.add(depth)
+            self._patches.append(patch)
+        self._wetness = state["wetness"]
+
     def update(self, dt: float, x: float, y: float, weather: WeatherSystem, world: World):
         # (x, y) is the player's tile
         time = dt * self._speed

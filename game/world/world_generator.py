@@ -10,8 +10,8 @@ from game.world.biome import classify, BIOME_NAMES
 from game.world.plants import place_plants
 from game.world.geology import noise_layer
 from game.world.biome import classify, BIOMES, BIOME_NAMES
-from game.world.terrain import (DEEP_WATER, WATER, SAND, GRASS, HIGHLAND, VOLCANIC,
-                                LAVA, LAKE, RIVER, ICE)
+from game.world.terrain import DEEP_WATER, WATER, SAND, GRASS, HIGHLAND, VOLCANIC, LAVA, LAKE, RIVER, ICE
+from game.world.minerals import place_minerals
 
 FREEZING = -6  # °C, water freezes below this
 
@@ -66,6 +66,7 @@ def generate(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: i
     ids = np.where(water & cold, ALL_TERRAINS.index(ICE), ids)
 
     ids, plants = apply_biomes(ids, elev, *where)
+    plants = place_minerals(*where, ids, plants, ALL_TERRAINS)
     heights = (np.maximum(surface, 0) // LEVEL_METERS).astype(int)
     return ids, heights, plants
 
