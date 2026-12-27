@@ -40,10 +40,10 @@ LIFETIMES = {
 }
 
 class Storm:
-    def __init__(self, kind: str, x: float, y: float, angle: float, level: int, speed: float = 0):
+    def __init__(self, kind: str, x: float, y: float, angle: float, level: int):
+        speed = STORM_TABLES[kind][level]["speed"]
         self._kind, self._level = kind, level
         self._x, self._y = x, y  # tiles
-        speed = speed or STORM_TABLES[kind][level]["speed"]
         self._vx, self._vy = math.cos(angle) * speed, math.sin(angle) * speed
         self._life = LIFETIMES[kind][level - 1]  # seconds left
         self._land_time = 0.0  # how long a hurricane has been over land

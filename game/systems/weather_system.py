@@ -9,10 +9,7 @@ from game.world.climate import temperature, band_angle
 from game.world.rainfall import rainfall
 from game.world.hydrology import GRID, water_map
 from game.world.world_generator import biome_info
-from game.world.storms import Storm, STORM_TABLES
-
-# Forced rain levels for testing: off, then weakest to strongest
-FORCED = [None, 0.15, 0.4, 0.65, 0.85, 1.0]
+from game.systems.storms import Storm, STORM_TABLES
 
 RARITY = 3             # each level is 3x rarer than the one below
 LAND_WEAKEN = 20       # seconds over land for a hurricane to lose a level
@@ -43,9 +40,6 @@ class WeatherSystem:
         self._haze_kind = ""
         self._storms: list = []
         self._strikes: list = []  # [x, y, age] of lightning
-        self._forced = 0          # testing: position in FORCED
-        self._snow = False        # testing: make it snow anywhere
-        self._level = 3           # testing: level of spawned storms
         self._next_storm = self._rng.uniform(*FIRST_STORM)
         self._tries = 0        # searches left for a place to form a storm
         self._next_level = 1
@@ -54,9 +48,6 @@ class WeatherSystem:
 
     def get_temperature(self):
         return self._temperature
-
-    def is_snow_forced(self):
-        return self._snow
 
     def get_intensity(self):
         return self._intensity
@@ -81,7 +72,7 @@ class WeatherSystem:
         if self._intensity < 0.05:
             return "clear"
         blizzard = self._haze_kind == "blizzard" and self._haze > 0.05
-        return "snow" if blizzard or self._snow or self._temperature < 1 else "rain"
+        return "snow" if blizzard or self._temperature < 1 else "rain"
 
     def get_strength_name(self):
         kind = self.get_kind()
@@ -102,38 +93,16 @@ class WeatherSystem:
                 darkness += storm.get_stat("dark") * self._intensity
         return min(0.45, darkness)
 
-    def get_test_level(self):
-        return self._level
-
-    def change_test_level(self, step: int):
-        self._level = max(1, min(5, self._level + step))
-
     def describe(self):
+        # One line for the debug menu
         speed = math.hypot(*self._wind)
-        text = f"Weather: {self.get_strength_name()}, wind {speed:.0f}, test level {self._level}"
+        text = f"Weather: {self.get_strength_name()}, wind {speed:.0f}"
         for storm in self._storms:
             text += f", {storm.get_kind()} {storm.get_level()}"
         return text
 
-    def toggle_forced(self):
-        self._forced = (self._forced + 1) % len(FORCED)
-
-    def toggle_snow(self):
-        self._snow = not self._snow
-
-    def trigger_cycle(self):
-        # Testing: send a natural storm now
-        self._next_storm = 0.0
-
     def get_wave_strength(self):
         return min(1.0, math.hypot(*self._wind) / 45)  # 0 = calm, 1 = huge
-
-    def spawn(self, kind: str, x: float, y: float, level: int = 0):
-        # Testing: starts a storm just west of (x, y), heading east
-        level = level or self._random_level()
-        distance = {"tornado": 25, "hurricane": 150}.get(kind, 60)
-        speed = 12 if kind == "hurricane" else 0  # 0 = the table's speed
-        self._storms.append(Storm(kind, (x - distance) % self._width, y, 0.0, level, speed))
 
     def update(self, dt: float, x: float, y: float, season: float):
         # (x, y) is the player's tile. Local weather is worked out there.
@@ -172,8 +141,6 @@ class WeatherSystem:
         cover = clouds(1) * share + clouds(-1) * (1 - share)
         threshold = 0.68 - 0.2 * min(1.0, yearly / 2000)  # wet places rain more
         self._target = min(1.0, max(0.0, (cover - threshold) / 0.2))
-        if FORCED[self._forced] is not None:
-            self._target = FORCED[self._forced]
         gust = math.sin(self._time * 0.3) + math.sin(self._time * 0.11)
         self._wind = ((2 * share - 1) * (5 + gust), gust * 0.5)
 

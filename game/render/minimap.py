@@ -4,7 +4,7 @@ import numpy as np
 import pygame
 import math
 from game.core.settings import BLOCK_SIZE
-from game.world.weather_system import shortest
+from game.systems.weather_system import shortest
 
 SCREEN_SIZE = 220              # minimap width and height on screen
 ZOOMS = [32, 64, 96, 128, 256]  # overview pixels shown: about 310, 625 and 940 tiles

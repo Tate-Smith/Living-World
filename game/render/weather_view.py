@@ -5,7 +5,7 @@ import random
 import pygame
 from game.core.settings import BLOCK_SIZE, WORLD_WIDTH, WORLD_HEIGHT
 from game.core.camera import Camera
-from game.world.weather_system import WeatherSystem, shortest
+from game.systems.weather_system import WeatherSystem, shortest
 
 class WeatherView:
     def __init__(self):

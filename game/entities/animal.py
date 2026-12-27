@@ -7,7 +7,7 @@ from game.entities.entity import Entity
 from game.entities.species import Species
 from game.entities.survival import BIG, SMALL, HUNGER_SECONDS, HUNGRY, TIRES_AFTER, TIRED_SPEED, GROW_UP, BREED_WAIT, GRAZE_PLANTS
 from game.world.world import World
-from game.world.weather_system import shortest
+from game.systems.weather_system import shortest
 
 WATER = ("water", "deep water", "lake", "river")
 RADIUS = 8  # collision size in pixels
@@ -65,10 +65,6 @@ class Animal(Entity):
 
     def feed(self):
         self._hunger = 0.0
-
-    # animal.py, inside Animal
-    def starve(self):
-        self._hunger = 1.0
 
     def can_breed(self):
         return not self.is_young() and self._hunger < HUNGRY and self._breed_wait <= 0

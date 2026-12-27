@@ -1,7 +1,7 @@
 # How weather changes the land over time: snow cover, floods and recovery
 
 import math
-from game.world.weather_system import WeatherSystem, shortest
+from game.systems.weather_system import WeatherSystem, shortest
 from game.world.world import World
 
 MELT_SECONDS = 12000  # higher = slower melting
@@ -32,14 +32,10 @@ class Environment:
         self._here = 0.0     # snow depth where you stand
         self._wetness = 0.3  # 0 to 1, how soaked the ground is
         self._timer = 0.0
-        self._speed = 1      # testing: fast-forward
-
-    def toggle_fast(self):
-        self._speed = 1 if self._speed > 1 else 15
 
     def describe(self):
-        fast = " (fast)" if self._speed > 1 else ""
-        return f"Ground: wetness {self._wetness:.0%}, snow here {self._here:.0%}{fast}"
+        # One line for the debug menu
+        return f"Ground: wetness {self._wetness:.0%}, snow here {self._here:.0%}"
 
     def _distance(self, ax: float, ay: float, bx: float, by: float):
         return math.hypot(shortest(ax - bx, self._width), shortest(ay - by, self._height))
@@ -75,7 +71,7 @@ class Environment:
 
     def update(self, dt: float, x: float, y: float, weather: WeatherSystem, world: World):
         # (x, y) is the player's tile
-        time = dt * self._speed
+        time = dt
         temp = weather.get_temperature()
         kind, amount = weather.get_kind(), weather.get_intensity()
         haze_kind, haze = weather.get_haze()
@@ -92,7 +88,7 @@ class Environment:
             self._snow_on(x, y, 60, time * (0.3 + amount) / 150)
 
         # Melting is slow, and stops while snow falls on you
-        falling = kind == "snow" or weather.is_snow_forced()
+        falling = kind == "snow"
         warmth = 0 if falling else max(temp, 0)
         for patch in self._patches:
             patch.add(-time * warmth / MELT_SECONDS)
@@ -113,4 +109,4 @@ class Environment:
             world.set_look([p.get_area() for p in self._patches], min(3, flood))
             # Plants grow back faster in damp, warm conditions
             growth = 0.0 if temp < 0 else 0.5 + self._wetness
-            world.heal(self._speed * growth)
+            world.heal(growth)

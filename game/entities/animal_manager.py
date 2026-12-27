@@ -12,7 +12,7 @@ from game.entities.survival import Carcass, loot, CATCH_DISTANCE, BREED_DISTANCE
 from game.render.animal_sprites import AnimalSprites
 from game.world.world import World
 from game.render.remains import make_remains
-from game.world.weather_system import WeatherSystem
+from game.systems.weather_system import WeatherSystem
 from game.entities.survival import Carcass, loot, CATCH_DISTANCE, BREED_DISTANCE, REPOPULATE, is_resting
 
 
@@ -191,21 +191,6 @@ class AnimalManager(EntityManager):
         for carcass in self._carcasses:
             carcass.update(dt)
         self._carcasses = [c for c in self._carcasses if not c.is_gone()]
-
-    # animal_manager.py, inside AnimalManager
-    def stage_hunt(self, player_pos: pygame.Vector2, world: World):
-        # Testing: two hungry wolves and three deer, just to your right
-        px, py = int(player_pos.x // BLOCK_SIZE), int(player_pos.y // BLOCK_SIZE)
-        species = {s.name: s for s in SPECIES}
-        for name, dx, dy in (("Deer", 8, -2), ("Deer", 9, 0), ("Deer", 8, 2),
-                             ("Wolf", 14, -1), ("Wolf", 14, 1)):
-            x, y = px + dx, py + dy
-            if not world.is_loaded(x, y) or world.get_tile_name(x, y) in ("water", "deep water", "lake", "river"):
-                continue
-            pos = pygame.Vector2(x + 0.5, y + 0.5) * BLOCK_SIZE
-            self._create(species[name], pos.x, pos.y, chunk_of(pos))
-            if name == "Wolf":
-                list(self._entities.values())[-1].starve()  # the one just added
 
     # ---------- Drawing ----------
 

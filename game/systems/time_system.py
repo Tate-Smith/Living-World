@@ -13,9 +13,6 @@ class TimeSystem:
     def update(self, dt: float):
         self._time += dt
 
-    def skip_hours(self, hours: float):
-        self._time += hours / 24 * DAY_SECONDS
-
     def get_time(self):
         return self._time
 

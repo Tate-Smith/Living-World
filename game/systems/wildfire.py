@@ -3,7 +3,7 @@
 import math
 import random
 from game.world.world import World
-from game.world.weather_system import WeatherSystem, shortest
+from game.systems.weather_system import WeatherSystem, shortest
 from game.core.settings import WORLD_WIDTH, WORLD_HEIGHT
 
 # level -> (chance to spread each step, farthest it can travel in tiles)
