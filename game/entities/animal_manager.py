@@ -56,12 +56,16 @@ class AnimalManager(EntityManager):
         return animal
 
     def _can_live(self, species: Species, x: int, y: int, world: World) -> bool:
-        # Right ground, right height, and not inside a plant
+        # Right ground and height, and not inside a tree or rock
         if world.get_tile_name(x, y) not in species.grounds:
             return False
         if not species.min_level <= world.get_height(x, y) <= species.max_level:
             return False
-        return world.get_plant_name(x, y) is None or species.moves == "water"
+        if species.moves == "water":
+            return True
+        # Ferns, tufts and flowers don't block: only solid things do
+        center = pygame.Vector2(x + 0.5, y + 0.5) * BLOCK_SIZE
+        return not world.collides(center, 8)
 
     def _spawn(self, chunk: tuple, world: World) -> None:
         # Seeded by chunk, so a place always gets the same kind of group
@@ -192,13 +196,15 @@ class AnimalManager(EntityManager):
                 second.bred()
                 break
 
-    def scavenge(self, pos: pygame.Vector2) -> list | None:
-        # Takes the first remains in reach. Returns [(resource, amount)] or None.
-        for carcass in self._carcasses:
-            if offset_to(pos, carcass.get_position()).length() < 48:
-                self._carcasses.remove(carcass)
-                return loot(carcass.get_species())
-        return None
+    def get_carcasses(self) -> list:
+        return self._carcasses
+
+    def take_carcass(self, carcass: Carcass) -> list:
+        # Removes the remains and returns [(resource, amount)]
+        if carcass not in self._carcasses:
+            return []
+        self._carcasses.remove(carcass)
+        return loot(carcass.get_species())
 
     def update(self, dt: float, player_pos: pygame.Vector2, world: World, fires: list, weather: WeatherSystem, season: float, night: bool) -> None:
         self._time += dt

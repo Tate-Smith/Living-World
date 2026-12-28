@@ -1,70 +1,99 @@
-# Gathering plants and keeping what you gathered.
-# Two classes with separate jobs:
-#   Inventory  only stores amounts
-#   Harvester  decides what you hit and what you get
+# Gathering things and keeping what you gathered.
+#   Harvester  offers plants and rocks as targets
+#   Scavenger  offers animal remains as targets
 
 import pygame
-from game.core.settings import BLOCK_SIZE
+from game.core.settings import BLOCK_SIZE, WORLD_WIDTH, WORLD_HEIGHT
 from game.world.world import World
-from game.world.resources import HARVEST
+from game.world.plants import PLANTS
+from game.entities.animal import offset_to
+from game.entities.animal_manager import AnimalManager
+from game.entities.survival import Carcass, loot
+from game.player.interaction import Target
+from game.items.inventory import Inventory
+from game.items.registry import display_name
+from game.items.dropped import DroppedItems
+from game.world.resources import HARVEST, VERBS, hits_needed, roll_drops
+from game.render.effects import HarvestEffects
+import random
 
-REACH = 1.6  # how far you can harvest, in tiles
-
-class Inventory:
-    def __init__(self):
-        self._items: dict = {}  # resource name -> amount
-
-    def add(self, name: str, amount: int):
-        # .get(name, 0) means "0 if you don't have any yet"
-        self._items[name] = self._items.get(name, 0) + amount
-
-    def get_state(self):
-        return dict(self._items)
-
-    def load_state(self, state: dict):
-        self._items = dict(state)
-
-    def describe(self):
-        # One line of text for the screen
-        if not self._items:
-            return "Inventory: empty"
-        return "Inventory: " + ", ".join(f"{name} {amount}" for name, amount in self._items.items())
+SOLID_PLANTS = {plant.get_name() for plant in PLANTS[1:] if plant.is_solid()}
+TALL_PLANTS = SOLID_PLANTS - {"boulder", "coal ore", "iron ore", "copper ore", "gold ore"}
 
 class Harvester:
-    def __init__(self, inventory: Inventory):
-        self._inventory = inventory
-        self._hits: dict = {}  # tile -> hits so far, for half-chopped trees
+    def __init__(self, inventory: Inventory, world: World, drops: DroppedItems, effects: HarvestEffects) -> None:
+        self._inventory: Inventory = inventory
+        self._world: World = world
+        self._drops: DroppedItems = drops
+        self._effects: HarvestEffects = effects
 
-    def _nearest_plant(self, pos: pygame.Vector2, world: World):
-        # Returns ((x, y), plant name) for the closest plant in reach, or None
-        here = pos / BLOCK_SIZE  # pixels -> tiles
-        best, best_distance = None, REACH
+    def targets(self, position: pygame.Vector2, reach: float) -> list[Target]:
+        here_x, here_y = int(position.x // BLOCK_SIZE), int(position.y // BLOCK_SIZE)
+        span = int(reach // BLOCK_SIZE) + 1
+        found: list[Target] = []
+        for x in range(here_x - span, here_x + span + 1):
+            for y in range(here_y - span, here_y + span + 1):
+                name = self._world.get_plant_name(x, y)
+                center = pygame.Vector2(x + 0.5, y + 0.5) * BLOCK_SIZE
+                if not name or position.distance_to(center) > reach:
+                    continue
+                spot = (x % WORLD_WIDTH, y % WORLD_HEIGHT)
+                label = f"{VERBS.get(name, 'Harvest')} {name}"
+                hits = self._hits_on(spot, name)
+                if hits:
+                    label += f" ({hits}/{hits_needed(name)})"
+                found.append(Target(center, label, lambda spot=spot, name=name: self._hit(spot, name),
+                                    priority=1, extra_height=BLOCK_SIZE if name in TALL_PLANTS else 0,
+                                    repeat=True, progress=hits / hits_needed(name)))
+        return found
 
-        # Only the 5 x 5 tiles around you can possibly be in reach
-        for x in range(int(here.x) - 2, int(here.x) + 3):
-            for y in range(int(here.y) - 2, int(here.y) + 3):
-                name = world.get_plant_name(x, y)
-                distance = here.distance_to((x + 0.5, y + 0.5))  # to the tile's center
-                if name and distance <= best_distance:
-                    best, best_distance = ((x, y), name), distance
-        return best
+    def _hits_on(self, spot: tuple[int, int], name: str) -> int:
+        return self._world.get_hits(*spot)
 
-    def use(self, pos: pygame.Vector2, world: World):
-        # One hit on the nearest plant. Returns a message for the screen.
-        found = self._nearest_plant(pos, world)
-        if found is None:
-            return "Nothing to harvest"
+    def _hit(self, spot: tuple[int, int], name: str) -> str:
+        hits = self._world.hit_plant(*spot)
+        self._effects.hit(spot, name)
+        if hits < hits_needed(name):
+            return f"Working on {name} {hits}/{hits_needed(name)}"
+        return self._finish(spot, name)
 
-        spot, name = found
-        needed, resource, amount = HARVEST[name]
+    def _finish(self, spot: tuple[int, int], name: str) -> str:
+        # Enough hits: remove the plant and hand out the reward
+        self._world.harvest(*spot)
+        center = pygame.Vector2(spot[0] + 0.5, spot[1] + 0.5) * BLOCK_SIZE
+        pops = HARVEST[name].pops
+        messages: list[str] = []
+        for item_id, amount in roll_drops(name):
+            if pops:  # scatter around the tile, hopping out from its middle
+                scatter = pygame.Vector2(random.uniform(-14, 14), random.uniform(-6, 14))
+                self._drops.drop(item_id, amount, center + scatter, center)
+                messages.append(f"{amount} {display_name(item_id)} dropped")
+            else:
+                left = self._inventory.add(item_id, amount)
+                if left:
+                    self._drops.drop(item_id, left, center)
+                messages.append(f"+{amount} {display_name(item_id)}")
+        return ", ".join(messages)
 
-        # Take the old hit count out, and add this hit
-        hits = self._hits.pop(spot, 0) + 1
-        if hits < needed:
-            self._hits[spot] = hits  # not done yet, so remember it
-            return f"Working on {name} {hits}/{needed}"
+class Scavenger:
+    def __init__(self, animals: AnimalManager, inventory: Inventory, drops: DroppedItems) -> None:   # Scavenger
+        self._animals: AnimalManager = animals
+        self._inventory: Inventory = inventory
+        self._drops: DroppedItems = drops
 
-        # Enough hits: remove the plant and collect the reward
-        world.harvest(*spot)
-        self._inventory.add(resource, amount)
-        return f"+{amount} {resource}"
+    def targets(self, position: pygame.Vector2, reach: float) -> list[Target]:
+        found: list[Target] = []
+        for carcass in self._animals.get_carcasses():
+            if offset_to(position, carcass.get_position()).length() > reach:
+                continue
+            name = carcass.get_species().name.lower()
+            found.append(Target(carcass.get_position(), f"Collect {name} remains", lambda carcass=carcass: self._collect(carcass)))
+        return found
+
+    def _collect(self, carcass: Carcass) -> str:
+        found = self._animals.take_carcass(carcass)
+        for resource, amount in found:
+            left = self._inventory.add(resource, amount)
+            if left:
+                self._drops.drop(resource, left, carcass.get_position())
+        return ", ".join(f"+{amount} {display_name(resource)}" for resource, amount in found) or "Nothing left"
