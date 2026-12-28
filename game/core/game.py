@@ -31,6 +31,7 @@ YEAR_SECONDS = 120000  # one game year in real seconds (about 33 hours)
 SAVE_PATH = "saves/world.json"  # delete this file to start over
 AUTOSAVE_SECONDS = 60
 SWING_TIME = 0.35  # seconds between hits
+MESSAGE_SECONDS = 3.0  # how long a message stays on screen
 
 class Game:
     # Owns all the objects and connects them
@@ -75,6 +76,8 @@ class Game:
         self._holding: bool = False
         self._harvester: Harvester = Harvester(self._inventory, self._world, self._drops, self._effects)
         self._message: str = ""  # what the last harvest did
+        self._message_left: float = 0.0
+        self._queued: bool = False  # a press waiting for the swing to finish
         self._animals: AnimalManager = AnimalManager(SEED)
         self._interaction: InteractionSystem = InteractionSystem([Scavenger(self._animals, self._inventory, self._drops), self._harvester])
         self._interaction_view: InteractionView = InteractionView()
@@ -156,6 +159,48 @@ class Game:
             elif event.type == pygame.MOUSEWHEEL and not self._paused:
                 self._inventory.scroll(-event.y)
 
+    def _handle_click(self, position: tuple[int, int], button: int) -> None:
+        if button not in (1, 3):  # left and right only
+            return
+        if self._inventory_screen.is_open():
+            used = self._inventory_screen.click(position, button, self._screen.get_size())
+            if not used and button == 1 and self._inventory.get_held():
+                self._drop(True)  # clicked outside, so throw it out
+            return
+        if button != 1:
+            return
+        for i, rect in slot_rects(self._screen.get_size(), backpack=False):
+            if rect.collidepoint(position):
+                self._inventory.select(i)
+                return
+        self._interact()
+
+    def _say(self, text: str) -> None:
+        self._message = text
+        self._message_left = MESSAGE_SECONDS
+
+    def _interact(self) -> None:
+        if self._inventory_screen.is_open():
+            return
+        if self._cooldown > 0:
+            self._queued = True  # do it as soon as the swing finishes
+            return
+        target = self._current_target()
+        if target is None:
+            self._say("Nothing in reach")
+            return
+        self._say(target.action())
+        self._cooldown = SWING_TIME
+        self._holding = target.repeat
+
+    def _update_holding(self, dt: float) -> None:
+        self._cooldown = max(0.0, self._cooldown - dt)
+        if self._holding and not (pygame.key.get_pressed()[pygame.K_e] or pygame.mouse.get_pressed()[0]):
+            self._holding = False  # button let go
+        if self._cooldown == 0 and (self._queued or self._holding):
+            self._queued = False
+            self._interact()
+
     def _handle_key(self, key: int) -> None:
         if key == pygame.K_ESCAPE:
             if self._inventory_screen.is_open():
@@ -179,7 +224,7 @@ class Game:
             self._minimap.zoom(-1)
         elif key == pygame.K_F5:
             self._save_game()
-            self._message = "Game saved"
+            self._say("Game saved")
         elif key == pygame.K_e and not self._paused:
             self._interact()
         elif pygame.K_1 <= key <= pygame.K_9 and not self._paused:
@@ -206,48 +251,12 @@ class Game:
             spot = player  # don't throw it into a tree or a wall
         self._drops.drop(stack.item_id, stack.amount, spot, player)
 
-    def _handle_click(self, position: tuple[int, int], button: int) -> None:
-        if button not in (1, 3):  # left and right only
-            return
-        if self._inventory_screen.is_open():
-            used = self._inventory_screen.click(position, button, self._screen.get_size())
-            if not used and button == 1 and self._inventory.get_held():
-                self._drop(True)  # clicked outside, so throw it out
-            return
-        if button != 1:
-            return
-        for i, rect in slot_rects(self._screen.get_size(), backpack=False):
-            if rect.collidepoint(position):
-                self._inventory.select(i)
-                return
-        self._interact()
-
     def _current_target(self) -> Target | None:
         cursor = None
         if pygame.mouse.get_focused():  # only if the mouse is over the window
             # Screen position + camera offset = world position
             cursor = pygame.Vector2(pygame.mouse.get_pos()) + self._camera.get_offset()
         return self._interaction.find(self._player.get_position(), cursor)
-
-    def _interact(self) -> None:
-        if self._inventory_screen.is_open() or self._cooldown > 0:
-            return
-        target = self._current_target()
-        if target is None:
-            self._message = "Nothing in reach"
-            return
-        self._message = target.action()
-        self._cooldown = SWING_TIME
-        self._holding = target.repeat
-
-    def _update_holding(self, dt: float) -> None:
-        self._cooldown = max(0.0, self._cooldown - dt)
-        if not self._holding:
-            return
-        if not (pygame.key.get_pressed()[pygame.K_e] or pygame.mouse.get_pressed()[0]):
-            self._holding = False  # button let go
-        elif self._cooldown == 0:
-            self._interact()
 
     def _draw_pause(self):
         # Dim the frozen game and put a label in the middle
@@ -286,7 +295,7 @@ class Game:
         self._player.update()
         got = self._drops.update(dt, self._player.get_position(), self._inventory)
         if got:
-            self._message = got
+            self._say(got)
         self._camera.adjust_center(*self._screen.get_size())
         self._camera.update(player_pos=self._player.get_position(), dt=dt)
         self._world.update(self._screen.get_size(), self._camera)
@@ -296,6 +305,10 @@ class Game:
                              self._time.is_night())
         self._season = (self._season + dt / YEAR_SECONDS) % 1
         self._time.update(dt)
+
+        self._message_left -= dt
+        if self._message_left <= 0:
+            self._message = ""
 
         self._autosave_timer -= dt
         if self._autosave_timer <= 0:
