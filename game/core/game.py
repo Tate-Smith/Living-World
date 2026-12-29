@@ -26,6 +26,7 @@ from game.ui.inventory_screen import InventoryScreen
 from game.items.dropped import DroppedItems
 from game.entities.animal import offset_to
 from game.render.effects import HarvestEffects
+from game.player.digging import Digger
 
 YEAR_SECONDS = 120000  # one game year in real seconds (about 33 hours)
 SAVE_PATH = "saves/world.json"  # delete this file to start over
@@ -66,7 +67,7 @@ class Game:
 
         # Harvesting and animals
         # Check that everything that can drop is a registered item
-        require_items(harvest_item_ids() + [resource for species in SPECIES for resource, _ in loot(species)])        
+        require_items(harvest_item_ids() + ["sand"] + [resource for species in SPECIES for resource, _ in loot(species)])   
         self._drops: DroppedItems = DroppedItems()
         self._inventory: Inventory = Inventory()
         self._painter: SlotPainter = SlotPainter()
@@ -79,7 +80,9 @@ class Game:
         self._message_left: float = 0.0
         self._queued: bool = False  # a press waiting for the swing to finish
         self._animals: AnimalManager = AnimalManager(SEED)
-        self._interaction: InteractionSystem = InteractionSystem([Scavenger(self._animals, self._inventory, self._drops), self._harvester])
+        # Must be created before _load_game(), which restores the dug patches
+        self._digger: Digger = Digger(self._inventory, self._world, self._drops)
+        self._interaction: InteractionSystem = InteractionSystem([Scavenger(self._animals, self._inventory, self._drops), self._harvester, self._digger])
         self._interaction_view: InteractionView = InteractionView()
 
         # Debug menu
@@ -104,6 +107,7 @@ class Game:
             "environment": self._environment.get_state(),
             "animals": self._animals.get_state(),
             "drops": self._drops.get_state(),
+            "dug": self._digger.get_state(),
         })
 
     def _load_game(self):
@@ -121,6 +125,7 @@ class Game:
             ("environment", self._environment.load_state),
             ("animals", self._animals.load_state),
             ("drops", self._drops.load_state),
+            ("dug", self._digger.load_state),
         )
         for key, load_state in loaders:
             if key in data:
@@ -129,7 +134,7 @@ class Game:
             self._player.set_position(*data["player"])
         self._camera.snap_to(self._player.get_position())
         for stack in self._inventory.take_overflow():  # whatever didn't fit
-            self._drops.drop(stack.item_id, stack.amount, self._player.get_position())
+            self._drops.drop(stack.item_id, stack.amount, self._player.get_position(), durability=stack.durability)
 
     def run(self):
         # Main game loop
@@ -222,9 +227,13 @@ class Game:
             self._minimap.zoom(1)
         elif key == pygame.K_EQUALS:
             self._minimap.zoom(-1)
-        elif key == pygame.K_F5:
+        elif key == pygame.K_F9:
             self._save_game()
             self._say("Game saved")
+        elif key == pygame.K_F1 and not self._paused:  # TEMPORARY until crafting
+            for tool in ("axe", "pickaxe", "shovel"):
+                self._inventory.add(tool)
+            self._say("Tools added")
         elif key == pygame.K_e and not self._paused:
             self._interact()
         elif pygame.K_1 <= key <= pygame.K_9 and not self._paused:
@@ -249,7 +258,7 @@ class Game:
         spot = player + direction.normalize() * 48  # toss it toward the mouse
         if self._world.collides(spot, 6):
             spot = player  # don't throw it into a tree or a wall
-        self._drops.drop(stack.item_id, stack.amount, spot, player)
+        self._drops.drop(stack.item_id, stack.amount, spot, player, stack.durability)
 
     def _current_target(self) -> Target | None:
         cursor = None
@@ -276,6 +285,7 @@ class Game:
         self._dt = dt
         tile = self._player.get_position() / BLOCK_SIZE
         self._effects.update(dt)
+        self._digger.update(dt)
         self._update_holding(dt)
 
         # Weather and storms
@@ -320,6 +330,7 @@ class Game:
         self._screen.fill("black")
         self._world.draw(self._screen, self._camera)
         self._world.draw_waves(self._screen, self._camera, self._weather.get_wave_strength())
+        self._digger.draw(self._screen, self._camera)
         self._make_solid()  # for dropped items
         feet = self._camera.apply(self._player.get_position()).y + 8
         self._world.draw_tall(self._screen, self._camera, feet, self._player.draw, self._animals.get_drawables(self._screen, self._camera), self._effects.shake_offset)
@@ -371,6 +382,8 @@ class Game:
             self._inventory_screen.draw(self._screen)
         else:
             self._painter.draw_hotbar(self._screen, self._inventory)
+            if not self._paused:
+                self._inventory_screen.draw_hotbar_tooltip(self._screen)
         if self._paused:
             self._draw_pause()
         pygame.display.flip()

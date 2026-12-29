@@ -2,20 +2,21 @@
 #   Harvester  offers plants and rocks as targets
 #   Scavenger  offers animal remains as targets
 
+import random
 import pygame
 from game.core.settings import BLOCK_SIZE, WORLD_WIDTH, WORLD_HEIGHT
 from game.world.world import World
 from game.world.plants import PLANTS
 from game.entities.animal import offset_to
 from game.entities.animal_manager import AnimalManager
-from game.entities.survival import Carcass, loot
+from game.entities.survival import Carcass
 from game.player.interaction import Target
 from game.items.inventory import Inventory
 from game.items.registry import display_name
 from game.items.dropped import DroppedItems
-from game.world.resources import HARVEST, VERBS, hits_needed, roll_drops
+from game.items.tools import ToolStats, tool_stats
+from game.world.resources import HARVEST, VERBS, roll_drops
 from game.render.effects import HarvestEffects
-import random
 
 SOLID_PLANTS = {plant.get_name() for plant in PLANTS[1:] if plant.is_solid()}
 TALL_PLANTS = SOLID_PLANTS - {"boulder", "coal ore", "iron ore", "copper ore", "gold ore"}
@@ -26,6 +27,12 @@ class Harvester:
         self._world: World = world
         self._drops: DroppedItems = drops
         self._effects: HarvestEffects = effects
+
+    def _matching_tool(self, name: str) -> ToolStats | None:
+        # The held tool's numbers, but only if it's the right kind for this
+        stack = self._inventory.get_selected()
+        stats = tool_stats(stack.item_id) if stack else None
+        return stats if stats and stats.kind == HARVEST[name].tool else None
 
     def targets(self, position: pygame.Vector2, reach: float) -> list[Target]:
         here_x, here_y = int(position.x // BLOCK_SIZE), int(position.y // BLOCK_SIZE)
@@ -38,24 +45,40 @@ class Harvester:
                 if not name or position.distance_to(center) > reach:
                     continue
                 spot = (x % WORLD_WIDTH, y % WORLD_HEIGHT)
+                rule = HARVEST[name]
+                blocked = rule.required and self._matching_tool(name) is None
                 label = f"{VERBS.get(name, 'Harvest')} {name}"
-                hits = self._hits_on(spot, name)
-                if hits:
-                    label += f" ({hits}/{hits_needed(name)})"
+                hits = self._world.get_hits(*spot)
+                if blocked:
+                    label += f" (needs {rule.tool})"
+                elif hits:
+                    label += f" ({hits}/{rule.hits})"
                 found.append(Target(center, label, lambda spot=spot, name=name: self._hit(spot, name),
                                     priority=1, extra_height=BLOCK_SIZE if name in TALL_PLANTS else 0,
-                                    repeat=True, progress=hits / hits_needed(name)))
+                                    repeat=not blocked, progress=hits / rule.hits))
         return found
 
-    def _hits_on(self, spot: tuple[int, int], name: str) -> int:
-        return self._world.get_hits(*spot)
-
     def _hit(self, spot: tuple[int, int], name: str) -> str:
-        hits = self._world.hit_plant(*spot)
+        rule = HARVEST[name]
+        tool = self._matching_tool(name)
+        if rule.required and tool is None:
+            return f"You need a {rule.tool} for {name}"
+        hits = 0
+        # hit_plant adds one point, so a stronger tool calls it several times
+        for _ in range(tool.power if tool else 1):
+            hits = self._world.hit_plant(*spot)
+            if hits >= rule.hits:
+                break
         self._effects.hit(spot, name)
-        if hits < hits_needed(name):
-            return f"Working on {name} {hits}/{hits_needed(name)}"
-        return self._finish(spot, name)
+        if hits >= rule.hits:
+            message = self._finish(spot, name)
+        else:
+            message = f"Working on {name} {hits}/{rule.hits}"
+        if tool:  # only the right tool wears down
+            broke = self._inventory.wear_selected()
+            if broke:
+                message += f". {broke}"
+        return message
 
     def _finish(self, spot: tuple[int, int], name: str) -> str:
         # Enough hits: remove the plant and hand out the reward
@@ -76,7 +99,7 @@ class Harvester:
         return ", ".join(messages)
 
 class Scavenger:
-    def __init__(self, animals: AnimalManager, inventory: Inventory, drops: DroppedItems) -> None:   # Scavenger
+    def __init__(self, animals: AnimalManager, inventory: Inventory, drops: DroppedItems) -> None:
         self._animals: AnimalManager = animals
         self._inventory: Inventory = inventory
         self._drops: DroppedItems = drops

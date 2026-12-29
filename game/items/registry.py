@@ -7,6 +7,7 @@ WOOD = ItemCategory.WOOD_PLANT
 STONE = ItemCategory.STONE_MINERAL
 FOOD = ItemCategory.FOOD
 RAW = ItemCategory.RAW_MATERIAL
+TOOL = ItemCategory.TOOL
 
 _ALL_ITEMS: tuple[Item, ...] = (
     Item("wood", "Wood", "Cut from trees.", WOOD),
@@ -23,6 +24,10 @@ _ALL_ITEMS: tuple[Item, ...] = (
     Item("meat", "Raw Meat", "Taken from an animal's remains.", FOOD, max_stack=20),
     Item("hide", "Hide", "An animal's skin.", RAW),
     Item("feathers", "Feathers", "Light and soft.", RAW),
+    Item("axe", "Basic Axe", "Fells trees much faster.", TOOL, max_stack=1),
+    Item("pickaxe", "Basic Pickaxe", "Breaks boulders and ore.", TOOL, max_stack=1),
+    Item("shovel", "Basic Shovel", "Digs sand.", TOOL, max_stack=1),
+    Item("sand", "Sand", "Loose, dry grains.", RAW),
 )
 
 ITEMS: dict[str, Item] = {item.item_id: item for item in _ALL_ITEMS}

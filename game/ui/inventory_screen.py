@@ -3,6 +3,7 @@
 import pygame
 from game.items.inventory import Inventory, ItemStack
 from game.items.registry import ITEMS
+from game.items.tools import max_durability
 from game.render.slots import SlotPainter, slot_rects, panel_rect, OPEN_SLOT
 
 class InventoryScreen:
@@ -54,15 +55,30 @@ class InventoryScreen:
             rect.center = mouse
             self._painter.draw_stack(screen, rect, held)
         elif hovered:
-            self._tooltip(screen, hovered.item_id, mouse)
+            self._tooltip(screen, hovered, mouse)
 
-    def _tooltip(self, screen: pygame.Surface, item_id: str, mouse: tuple[int, int]) -> None:
-        item = ITEMS.get(item_id)
+    def draw_hotbar_tooltip(self, screen: pygame.Surface) -> None:
+        # For when the inventory is closed
+        if not pygame.mouse.get_focused():
+            return
+        mouse = pygame.mouse.get_pos()
+        for i, rect in slot_rects(screen.get_size(), backpack=False):
+            stack = self._inventory.get_slot(i)
+            if stack and rect.collidepoint(mouse):
+                self._tooltip(screen, stack, mouse)
+
+    def _tooltip(self, screen: pygame.Surface, stack: ItemStack, mouse: tuple[int, int]) -> None:
+        item = ITEMS.get(stack.item_id)
         if item is None:
             return
-        lines = [self._font.render(text, True, "white")
-                 for text in (item.name, item.category.value, item.description)]
+        texts: list[str] = [item.name, item.category.value, item.description]
+        full = max_durability(stack.item_id)
+        if full is not None:  # only tools have durability
+            texts.append(f"Durability: {stack.durability}/{full}")
+        lines = [self._font.render(text, True, "white") for text in texts]
         box = pygame.Rect(mouse[0] + 14, mouse[1] + 14, max(line.get_width() for line in lines) + 12, len(lines) * 18 + 10)
+        if box.bottom > screen.get_height():  # near the bottom, so show it above the mouse
+            box.bottom = mouse[1] - 8
         box.clamp_ip(screen.get_rect())  # keep it on screen
         pygame.draw.rect(screen, "black", box)
         for row, line in enumerate(lines):
