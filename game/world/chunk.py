@@ -1,44 +1,49 @@
+# One square piece of the world: data only, no images
+
 import pygame
 
 class Chunk:
-    # One square piece of the world, CHUNK_SIZE tiles on each side
-    def __init__(self, x0: int, y0: int, tiles: list, heights: list, plants: list):
-        self._x0 = x0  # world position of the top-left tile
-        self._y0 = y0
-        self._tiles = tiles
-        self._heights = heights  # has one extra tile on every side
-        self._plants = plants    # plant ids
-        self._surface = None     # the chunk's image, drawn later
-        self._loaded_at = pygame.time.get_ticks()
-        self._animated: list = []  # (x, y, frames) of moving tiles
-        self._sprites: list = []   # (x, foot y, frames) of plants drawn each frame
+    def __init__(self, x0: int, y0: int, tiles: list, heights: list, plants: list) -> None:
+        self._x0: int = x0  # world position of the top-left tile
+        self._y0: int = y0
+        self._tiles: list = tiles
+        self._heights: list = heights  # has one extra tile on every side
+        self._plants: list = plants    # plant ids
+        self._loaded_at: int = pygame.time.get_ticks()
+        # Notes for whoever draws this chunk
+        self._redraw: int = 0       # 0 = no change, 1 = redraw soon, 2 = redraw now
+        self._new_burns: list = []  # (x, y) inside the chunk
 
-    def get_origin(self):
+    def get_origin(self) -> tuple[int, int]:
         return self._x0, self._y0
 
-    def get_tiles(self):
+    def get_tiles(self) -> list:
         return self._tiles
 
-    def get_heights(self):
+    def get_heights(self) -> list:
         return self._heights
 
-    def get_plants(self):
+    def get_plants(self) -> list:
         return self._plants
 
-    def get_loaded_at(self):
+    def get_loaded_at(self) -> int:
         return self._loaded_at
 
-    def get_surface(self):
-        return self._surface
+    def request_redraw(self, now: bool) -> None:
+        self._redraw = max(self._redraw, 2 if now else 1)
 
-    def get_animated(self):
-        return self._animated
+    def get_redraw(self) -> int:
+        return self._redraw
 
-    def get_sprites(self):
-        return self._sprites
+    def add_burn(self, x: int, y: int) -> None:
+        # Burns are listed separately, so one tile can be patched cheaply
+        self._new_burns.append((x, y))
 
-    def set_image(self, surface: pygame.Surface, animated: list, sprites: list):
-        # Stores everything _render_chunk produced
-        self._surface = surface
-        self._animated = animated
-        self._sprites = sprites
+    def take_burns(self) -> list:
+        burns, self._new_burns = self._new_burns, []
+        return burns
+
+    def clear_changes(self) -> None:
+        # Called after a full redraw
+        self._redraw = 0
+        self._new_burns.clear()

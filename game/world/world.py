@@ -15,13 +15,18 @@ from game.world.rainfall import rainfall
 from game.world.hydrology import water_map
 from game.world.world_generator import biome_info
 from game.world.overview import overview
+from game.world.growth import RegionalGrowth
+from game.render.map_renderer import MapRenderer
+from typing import Callable
 
 class World:
     def __init__(self, seed=42):
         self._seed = seed  # remembered so other methods can use it
         self._map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed=seed)
+        self._renderer: MapRenderer = MapRenderer(self._map)
+        self._growth: RegionalGrowth = RegionalGrowth(WORLD_WIDTH, WORLD_HEIGHT, seed)
         water_map(WORLD_WIDTH, WORLD_HEIGHT, seed)  # do the slow water step at startup
-
+        
     def overview(self):
         return overview(WORLD_WIDTH, WORLD_HEIGHT, self._seed, 1024)
 
@@ -76,16 +81,18 @@ class World:
         plants = (self._map.get_plant(x, y) for y in ys for x in xs)
         return any(p is not None and p.is_solid() for p in plants)
 
-    def draw(self, screen : pygame.Surface, camera : Camera):
-        # Draws the world to the screen, based on the camera's offset
-        self._map.draw(screen, camera)
+    def draw(self, screen: pygame.Surface, camera: Camera) -> None:
+        self._renderer.draw(screen, camera)
 
-    def update(self, view_size : tuple, camera : Camera):
+    def update(self, view_size: tuple, camera: Camera) -> None:
         # Loads and unloads chunks as the camera moves
-        self._map.update(view_size=view_size, camera=camera)
+        self._renderer.update(view_size, camera)
 
-    def draw_tall(self, screen: pygame.Surface, camera: Camera, feet: float, draw_player, animals: list):
-        plants = self._map.tall_plants(screen.get_size(), camera)
+    def draw_waves(self, screen: pygame.Surface, camera: Camera, strength: float) -> None:
+        self._renderer.draw_waves(screen, camera, strength)
+
+    def draw_tall(self, screen: pygame.Surface, camera: Camera, feet: float, draw_player, animals: list, shake: Callable[[int, int], int]) -> None:
+        plants = self._renderer.tall_plants(screen.get_size(), camera, shake)
         # Animals are sorted in with the plants, so trees can hide them
         plants = sorted(plants + animals, key=lambda item: item[0])
 
@@ -112,6 +119,12 @@ class World:
         for hit in hits:
             self._map.damage(*hit)
 
+    def get_hits(self, x: int, y: int) -> int:
+        return self._map.get_hits(x, y)
+
+    def hit_plant(self, x: int, y: int) -> int:
+        return self._map.hit_plant(x, y)
+
     def get_fuel(self, x: int, y: int):
         return self._map.get_fuel(x, y)
 
@@ -124,8 +137,17 @@ class World:
     def set_look(self, snow_patches: list, flood: int):
         self._map.set_look(snow_patches, flood)
 
-    def heal(self, seconds: float):
-        self._map.heal(seconds)
+    def heal(self, elapsed: float, season: float, x: float, y: float, wetness: float) -> None:
+        # (x, y) is the player's tile
+        self._growth.prepare(self._map.damaged_spots(), season)
+
+        def rate_for(tile_x: int, tile_y: int) -> float:
+            return self._growth.rate(tile_x, tile_y, x, y, wetness)
+
+        self._map.heal(elapsed, rate_for)
+
+    def is_sapling(self, x: int, y: int) -> bool:
+        return self._map.is_sapling(x, y)
 
     def get_plant_name(self, x: int, y: int):
         # The plant on a tile, or None
@@ -135,9 +157,6 @@ class World:
     def harvest(self, x: int, y: int):
         # Removes a plant. It will grow back.
         self._map.harvest(x, y)
-
-    def draw_waves(self, screen: pygame.Surface, camera: Camera, strength: float):
-        self._map.draw_waves(screen, camera, strength)
 
     # ---------- Animals ----------
 
@@ -166,12 +185,12 @@ class World:
         return f"Flooded here: {'yes' if flooded else 'no'}"
 
     def draw_debug(self, screen : pygame.Surface, camera : Camera):
-        self._map.draw_debug(screen, camera)
+        self._renderer.draw_debug(screen, camera)
 
     def debug_info(self, pos: pygame.Vector2, season: float):
         tile_x, tile_y = int(pos.x // BLOCK_SIZE), int(pos.y // BLOCK_SIZE)
         tile = self._map.get_tile(tile_x, tile_y)
-        loaded, drawn, memory_mb = self._map.chunk_stats()
+        loaded, drawn, memory_mb = self._renderer.chunk_stats()
 
         # Flip the chunk's y so it increases going up, like your coordinates
         chunk_x = tile_x // CHUNK_SIZE

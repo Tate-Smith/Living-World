@@ -69,7 +69,7 @@ class Environment:
             self._patches.append(patch)
         self._wetness = state["wetness"]
 
-    def update(self, dt: float, x: float, y: float, weather: WeatherSystem, world: World):
+    def update(self, dt: float, x: float, y: float, weather: WeatherSystem, world: World, season: float) -> None:
         # (x, y) is the player's tile
         time = dt
         temp = weather.get_temperature()
@@ -104,9 +104,7 @@ class Environment:
 
         self._timer += dt
         if self._timer >= 1:  # once a second is plenty
-            self._timer = 0.0
+            elapsed, self._timer = self._timer, 0.0
             flood = 0 if self._wetness < 0.65 else 1 + int((self._wetness - 0.65) / 0.12)
             world.set_look([p.get_area() for p in self._patches], min(3, flood))
-            # Plants grow back faster in damp, warm conditions
-            growth = 0.0 if temp < 0 else 0.5 + self._wetness
-            world.heal(growth)
+            world.heal(elapsed, season, x, y, self._wetness)

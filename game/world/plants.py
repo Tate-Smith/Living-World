@@ -32,7 +32,9 @@ PLANTS = [None,
           Plant("coal ore", True, True),
           Plant("iron ore", True, True),
           Plant("copper ore", True, True),
-          Plant("gold ore", True, True)]
+          Plant("gold ore", True, True),
+          Plant("loose rock", False, True)]
+LOOSE_ROCK = 14
 OAK, PINE, JUNGLE, CACTUS, SHRUB, TUFT, REEDS, FLOWER = range(1, 9)
 BOULDER, COAL_ORE, IRON_ORE, COPPER_ORE, GOLD_ORE = range(9, 14)
 
