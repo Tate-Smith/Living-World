@@ -427,7 +427,12 @@ class Game:
     def _make_solid(self) -> None:
         # Marks every screen pixel solid, so see-through images and text
         # drawn next blend properly. Colors don't change.
-        self._screen.fill((0, 0, 0, 255), special_flags=pygame.BLEND_RGBA_ADD)
+        if not self._screen.get_masks()[3]:
+            return  # this display has no transparency to fix
+        # Setting the values directly is far faster than a blended fill
+        alpha = pygame.surfarray.pixels_alpha(self._screen)
+        alpha[:] = 255
+        del alpha  # unlocks the screen for drawing again
 
     # ---------- Update ----------
 

@@ -20,6 +20,8 @@ def panel_rect(screen_size: tuple[int, int]) -> pygame.Rect:
     height = (BACKPACK_ROWS + 1) * step - GAP + HOTBAR_SPACE + PADDING * 2
     panel = pygame.Rect(0, 0, width, height)
     panel.center = (screen_size[0] // 2, screen_size[1] // 2)
+    # Leave room on the right for the crafting panel (320 wide plus an 8 gap)
+    panel.x = max(0, min(panel.x, screen_size[0] - panel.width - 328))
     return panel
 
 def slot_rects(screen_size: tuple[int, int], backpack: bool) -> list[tuple[int, pygame.Rect]]:
