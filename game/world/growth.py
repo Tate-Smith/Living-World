@@ -4,11 +4,12 @@ import numpy as np
 from game.world.elevation import elevation
 from game.world.climate import temperature
 from game.world.rainfall import rainfall
+from game.config.simulation import SIM
 
 REGION_TILES = 128     # tiles that share one climate value
 SEASON_STEPS = 16      # how often per year the values are recalculated
 LOCAL_RANGE = 64       # tiles around you where live wetness is used
-WET_RAINFALL = 2000.0  # mm per year that counts as fully moist
+WET_RAINFALL = SIM.recovery.wet_rainfall
 
 class RegionalGrowth:
     def __init__(self, world_w: int, world_h: int, seed: int):

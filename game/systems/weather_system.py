@@ -11,11 +11,12 @@ from game.world.hydrology import GRID, water_map
 from game.world.world_generator import biome_info
 from game.systems.storms import Storm, STORM_TABLES
 from game.config.world import active
+from game.config.simulation import SIM
 
-RARITY = 3             # each level is 3x rarer than the one below
-LAND_WEAKEN = 20       # seconds over land for a hurricane to lose a level
-STORM_EVERY = (90 * 60, 150 * 60)  # seconds between storms that come your way
-FIRST_STORM = (15 * 60, 60 * 60)   # wait before the first one
+RARITY = SIM.weather.rarity
+LAND_WEAKEN = SIM.weather.land_weaken_seconds
+STORM_EVERY = SIM.weather.storm_every
+FIRST_STORM = SIM.weather.first_storm
 KINDS = ("tornado", "hurricane", "blizzard", "sandstorm")
 BIOMES_FOR = {         # where each storm can form
     "tornado": ("grassland", "savanna"),

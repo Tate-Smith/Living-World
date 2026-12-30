@@ -1,10 +1,12 @@
 # The clock: what time of day it is, and how dark that makes it
 
-DAY_SECONDS = 1200  # one full day in real seconds (20 minutes)
-START_HOUR = 8.0
-DAWN, DUSK = 6.0, 20.0  # middle of sunrise and sunset
-TWILIGHT = 2.0          # hours that sunrise and sunset take
-NIGHT_COLOR = (80, 95, 150)  # the screen is multiplied by this at midnight
+from game.config.simulation import SIM
+
+DAY_SECONDS = SIM.time.day_seconds
+START_HOUR = SIM.time.start_hour
+DAWN, DUSK = SIM.time.dawn, SIM.time.dusk
+TWILIGHT = SIM.time.twilight_hours
+NIGHT_COLOR = SIM.time.night_color
 
 class TimeSystem:
     def __init__(self):

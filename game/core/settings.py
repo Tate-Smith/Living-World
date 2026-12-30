@@ -1,17 +1,22 @@
-# Display Settings
-DISPLAY_WIDTH = 1280
-DISPLAY_HEIGHT = 720
-GAME_TITLE = "Living World"
+# Short names for engine values. Tune them in game/config/game.py.
 
-# Game Settings
-FPS = 60
-MAX_DT = 0.05  # longest time step in seconds, so a stall can't teleport things
-SEED = 42
+from game.config.game import GAME
+from game.config.validate import require
 
-# World Settings
-BLOCK_SIZE = 32
-WORLD_WIDTH = 10240
-WORLD_HEIGHT = 10240
-CHUNK_SIZE = 16
-TILE_SIZE = 32
-SPAWN_RADIUS = 10
+DISPLAY_WIDTH: int = GAME.window.width
+DISPLAY_HEIGHT: int = GAME.window.height
+GAME_TITLE: str = GAME.window.title
+FPS: int = GAME.window.fps
+MAX_DT: float = GAME.window.max_dt
+SEED: int = GAME.window.seed
+
+# Technical sizes: the art and chunk code depend on these
+BLOCK_SIZE: int = 32
+CHUNK_SIZE: int = 16
+TILE_SIZE: int = BLOCK_SIZE
+
+WORLD_WIDTH: int = GAME.world_size.width
+WORLD_HEIGHT: int = GAME.world_size.height
+SPAWN_RADIUS: int = GAME.world_size.spawn_radius
+
+require(WORLD_WIDTH % CHUNK_SIZE == 0 and WORLD_HEIGHT % CHUNK_SIZE == 0, "world_size must be a multiple of the chunk size")

@@ -2,25 +2,27 @@
 # Change these to balance the ecosystem.
 
 from game.entities.species import Species
+from game.config.simulation import SIM
 
-HUNGER_SECONDS = 240   # time to go from full to starving
-HUNGRY = 0.5           # above this, predators hunt and grazers eat
-CATCH_DISTANCE = 22    # pixels
-TIRES_AFTER = 4        # seconds of fleeing before an animal slows down
-TIRED_SPEED = 0.65     # share of normal speed when tired
-GROW_UP = 300          # seconds until a baby is an adult
-BREED_WAIT = 600       # seconds between babies
-BREED_DISTANCE = 64    # how close two parents must be, in pixels
-CARCASS_SECONDS = 1200 # remains last 20 minutes unless collected
-REPOPULATE = 1200      # seconds before an emptied area gets new animals
+_a = SIM.animals
+HUNGER_SECONDS = _a.hunger_seconds
+HUNGRY = _a.hungry
+CATCH_DISTANCE = _a.catch_distance
+TIRES_AFTER = _a.tires_after
+TIRED_SPEED = _a.tired_speed
+GROW_UP = _a.grow_up
+BREED_WAIT = _a.breed_wait
+BREED_DISTANCE = _a.breed_distance
+CARCASS_SECONDS = _a.carcass_seconds
+REPOPULATE = _a.repopulate_seconds
 GRAZE_PLANTS = ("tuft", "flower", "shrub", "reeds")
-STARVE_SECONDS = 600          # how long a grazer lasts once completely starving
-HUNTER_STARVE_SECONDS = 1800  # hunters last longer between catches
-FORAGE_EVERY = 1.0            # seconds between searches for a plant
-WATER_FOOD_SECONDS = 60       # feeding in water (weed, plankton, insects)
-# Share of hunger offset by scraps when no plant is near. Below 1 = slowly starving.
-SCRAPS = {"sand": 1.5, "desert": 1.1, "snow": 0.9, "ice": 0.9, "rock": 0.9}
-DEFAULT_SCRAPS = 0.5
+STARVE_SECONDS = _a.starve_seconds
+HUNTER_STARVE_SECONDS = _a.hunter_starve_seconds
+FORAGE_EVERY = _a.forage_every
+WATER_FOOD_SECONDS = _a.water_food_seconds
+SCRAPS = _a.scraps
+DEFAULT_SCRAPS = _a.default_scraps
+GRAZE_PLANTS = ("tuft", "flower", "shrub", "reeds")
 
 BIG = ("Elephant", "Giraffe", "Cow", "Horse", "Brown bear", "Black bear", "Polar bear",
        "Zebra", "Shark", "Crocodile", "Alligator", "Reindeer", "Deer", "Dolphin")
@@ -28,10 +30,10 @@ SMALL = ("Rabbit", "Squirrel", "Meerkat", "Bullfrog", "Salamander", "Small fish"
          "Salmon", "Trout", "Crab", "Chicken", "Arctic hare", "Parrot", "Toucan", "Turtle")
 
 def lifespan_of(name: str) -> float:
-    # Seconds. One game year is 120000.
+    # Seconds
     if name in SMALL:
-        return 60000
-    return 360000 if name in BIG else 180000
+        return SIM.animals.small_lifespan
+    return SIM.animals.big_lifespan if name in BIG else SIM.animals.medium_lifespan
 
 # Awake at night, resting by day
 NOCTURNAL = ("Wolf", "Fox", "Arctic fox", "Snowy owl", "Raccoon", "Jaguar", "Lion",

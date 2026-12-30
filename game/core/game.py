@@ -45,11 +45,13 @@ from game.ui.chest_screen import ChestScreen
 from game.ui.menus import Menus, GameState
 from game.config.world import use_world_config, world_config_state
 from game.world.reset import clear_generation_caches
+from game.config.game import GAME
+from game.config.simulation import SIM
 
-YEAR_SECONDS = 120000  # one game year in real seconds (about 33 hours)
-AUTOSAVE_SECONDS = 60
-SWING_TIME = 0.35  # seconds between hits
-MESSAGE_SECONDS = 3.0  # how long a message stays on screen
+YEAR_SECONDS = SIM.time.year_seconds
+AUTOSAVE_SECONDS = GAME.player.autosave_seconds
+SWING_TIME = GAME.player.swing_seconds
+MESSAGE_SECONDS = GAME.player.message_seconds
 
 class Game:
     # Owns all the objects and connects them
@@ -465,7 +467,7 @@ class Game:
         self._weather.update(dt, tile.x, tile.y, self._season)
         pull = pygame.Vector2(self._weather.get_pull(tile.x, tile.y))
         if pull.length_squared() > 0:
-            self._player.move(pull / 300, dt, self._world)  # 300 = player speed
+            self._player.move(pull / GAME.player.speed, dt, self._world)
         self._damage_timer -= dt
         if self._damage_timer <= 0:  # storm damage a few times a second
             self._damage_timer = 0.15

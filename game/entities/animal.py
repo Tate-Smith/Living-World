@@ -12,10 +12,11 @@ from game.world.world import World
 from game.systems.weather_system import shortest
 from typing import Callable
 from game.core import survival_settings as rules
+from game.config.simulation import SIM
 
 WATER = ("water", "deep water", "lake", "river")
 RADIUS = 8  # collision size in pixels
-THINK_EVERY = 0.2  # seconds between decisions, to save time
+THINK_EVERY = SIM.animals.think_every  # seconds between decisions
 NEARBY = tuple((dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1))  # tiles within reach
 DANGERS = ("Fire", "Tornado")  # everything runs from these
 FLEE_DISTANCE = 16 * BLOCK_SIZE  # how far to keep running once out of sight of danger

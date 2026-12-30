@@ -9,16 +9,17 @@ from game.items.inventory import Inventory
 from game.items.registry import display_name
 from game.items.tools import is_tool
 from game.render.slots import SlotPainter
+from game.config.game import GAME
 
-PICKUP_RADIUS = 24  # pixels
-PICKUP_DELAY = 1.0  # seconds before a new drop can be collected
+PICKUP_RADIUS = GAME.items.pickup_radius
+PICKUP_DELAY = GAME.items.pickup_delay
+DESPAWN_SECONDS = GAME.items.despawn_seconds
+BLINK_SECONDS = GAME.items.blink_seconds
 MERGE_RADIUS = 16   # same items this close become one pile
 HOP_TIME = 0.3      # seconds the drop animation lasts
 HOP_HEIGHT = 12     # pixels at the top of the hop
 BOB_HEIGHT = 2      # pixels up and down while resting
 BOB_SPEED = 3.0
-DESPAWN_SECONDS = 600          # items vanish after this long (tools don't)
-BLINK_SECONDS = 30              # warning before they do
 OUTLINE_COLOR = (240, 240, 225)
 
 class DroppedItem:

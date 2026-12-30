@@ -3,9 +3,10 @@
 import math
 from game.systems.weather_system import WeatherSystem, shortest
 from game.world.world import World
+from game.config.simulation import SIM
 
-MELT_SECONDS = 12000  # higher = slower melting
-MAX_PATCHES = 40
+MELT_SECONDS = SIM.environment.melt_seconds
+MAX_PATCHES = SIM.environment.max_snow_patches
 
 class SnowPatch:
     # A round area where snow has settled

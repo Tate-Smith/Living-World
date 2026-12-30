@@ -14,9 +14,10 @@ from game.render.animal_sprites import AnimalSprites
 from game.render.remains import make_remains
 from game.systems.weather_system import WeatherSystem
 from game.world.world import World
+from game.config.simulation import SIM
 
 FRAME_SECONDS = {"idle": 1.0, "walk": 0.18, "run": 0.09, "swim": 0.2, "fast swim": 0.1, "fly": 0.12}  # time per frame
-GROUP_CHANCE = 0.2  # chance that a chunk gets a group. Raise it to test.
+GROUP_CHANCE = SIM.animals.group_chance
 FLY_HEIGHT = 28     # how far above its shadow a flying animal is drawn
 YOUNG_SIZE = 0.65   # babies are drawn smaller
 CHUNK_PIXELS = BLOCK_SIZE * CHUNK_SIZE

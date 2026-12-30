@@ -5,11 +5,13 @@ import random
 from game.world.world import World
 from game.systems.weather_system import WeatherSystem, shortest
 from game.core.settings import WORLD_WIDTH, WORLD_HEIGHT
+from game.config.simulation import SIM
 
 # level -> (chance to spread each step, farthest it can travel in tiles)
 FIRE_LEVELS = {1: (0.10, 8), 2: (0.14, 14), 3: (0.19, 22), 4: (0.25, 32), 5: (0.33, 45)}
-BURN_SECONDS = 3.0
-MAX_BURNING = 350  # keeps the game fast
+BURN_SECONDS = SIM.fire.burn_seconds
+MAX_BURNING = SIM.fire.max_burning
+FIRE_EVERY = SIM.fire.natural_every
 FIRE_BIOMES = ("savanna", "forest", "grassland", "taiga")
 
 class Fire:
@@ -36,7 +38,7 @@ class WildfireSystem:
     def __init__(self):
         self._fires: list = []
         self._step = 0.0
-        self._timer = random.uniform(5400, 9000)  # until the first natural fire
+        self._timer = random.uniform(*FIRE_EVERY)  # until the first natural fire
 
     def get_fires(self):
         return self._fires
@@ -81,7 +83,7 @@ class WildfireSystem:
         # Natural fires start near you in warm, dry weather
         self._timer -= dt
         if self._timer <= 0:
-            self._timer = random.uniform(5400, 9000)
+            self._timer = random.uniform(*FIRE_EVERY)
             warm = weather.get_temperature() > 18
             if (not wet and warm and not self._fires and world.get_biome(int(x), int(y)) in FIRE_BIOMES):
                 level = random.choices([1, 2, 3, 4, 5], weights=[81, 27, 9, 3, 1])[0]

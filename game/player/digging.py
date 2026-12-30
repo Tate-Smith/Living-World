@@ -9,10 +9,11 @@ from game.player.interaction import Target
 from game.items.inventory import Inventory
 from game.items.dropped import DroppedItems
 from game.items.tools import tool_stats
+from game.config.game import GAME
 
 DIGGABLE = ("sand", "desert")  # ground names
-DIG_HITS = 2
-REFILL_SECONDS = 300
+DIG_HITS = GAME.items.dig_hits
+REFILL_SECONDS = GAME.items.refill_seconds
 
 class Digger:
     def __init__(self, inventory: Inventory, world: World, drops: DroppedItems) -> None:

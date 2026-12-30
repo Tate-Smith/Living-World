@@ -1,12 +1,13 @@
 import pygame
 from game.world.world import World
 from game.core.camera import Camera
+from game.config.game import GAME
 
 class Player:
     def __init__(self, x : int, y : int):
         # Position
         self._pos = pygame.Vector2(x, y)
-        self._speed : float = 300.0  # pixels per second
+        self._speed : float = GAME.player.speed  # pixels per second
 
         # Apperance (will be changed later on)
         self._width : int = 16

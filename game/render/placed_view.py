@@ -7,8 +7,9 @@ from game.core.camera import Camera
 from game.entities.animal import offset_to
 from game.render.tileset import PLANT_FOLDER, PLANT_SCALE
 from game.world.placed import PlacedObject
+from game.config.game import GAME
 
-LIGHT_RADIUS = 5 * BLOCK_SIZE
+LIGHT_RADIUS = int(GAME.items.campfire_light_tiles * BLOCK_SIZE)
 FLAME_MS = 200
 
 def _load(name: str) -> pygame.Surface:

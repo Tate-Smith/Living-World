@@ -9,18 +9,20 @@ from game.world.terrain import Terrain
 from game.world.chunk import Chunk
 from game.world.world_generator import generate, ALL_TERRAINS as TERRAINS
 from game.world.plants import PLANTS, TUFT, SHRUB, FLOWER, LOOSE_ROCK
+from game.config.simulation import SIM
 
 WATER_NAMES = ("water", "deep water", "lake", "river")
 # How long damage lasts, in "growth seconds" (damp, warm weather counts faster)
-SCAR_HEALS, BURN_HEALS, PLANT_REGROWS = 120, 180, 300
-TREE_REGROWS = 1200  # Trees come back after grass, then shrubs
-SEED_EVERY = 60       # growth-seconds between rounds of seeding
-SEEDS_PER_ROUND = 6  # tries in each round (more = faster spreading)
-MAX_PLANTED = 6000   # limit on new plants remembered
-ASH_BLOOM = 0.1     # chance a burnt tile sprouts a flower
+_r = SIM.recovery
+SCAR_HEALS, BURN_HEALS, PLANT_REGROWS = _r.scar_heals, _r.burn_heals, _r.plant_regrows
+TREE_REGROWS = _r.tree_regrows
+SEED_EVERY = _r.seed_every
+SEEDS_PER_ROUND = _r.seeds_per_round
+MAX_PLANTED = _r.max_planted
+ASH_BLOOM = _r.ash_bloom
+DAMAGE_FADES = _r.damage_fades
+ROCK_RETURNS = _r.rock_returns
 FUEL_GROUND = ("grass", "savanna", "forest floor", "taiga", "rainforest floor")
-DAMAGE_FADES = 15   # real seconds before a half-chopped tree recovers
-ROCK_RETURNS = 30  # seconds before a picked-up loose rock reappears
 
 class Map:
     def __init__(self, width: int, height: int, seed: int) -> None:

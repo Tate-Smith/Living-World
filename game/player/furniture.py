@@ -13,8 +13,9 @@ from game.items.inventory import Inventory
 from game.items.registry import display_name
 from game.items.dropped import DroppedItems
 from game.items.tools import tool_stats
+from game.config.game import GAME
 
-BREAK_HITS = 3  # presses needed to break a chest with items in it
+BREAK_HITS = GAME.items.chest_break_hits
 
 class Furniture:
     def __init__(self, inventory: Inventory, world: World, drops: DroppedItems) -> None:

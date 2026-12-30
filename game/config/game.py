@@ -1,0 +1,110 @@
+# Player and gameplay settings. Changes apply to every world.
+
+from dataclasses import dataclass, field
+from game.config.validate import require, require_range, require_no_negatives
+
+@dataclass(frozen=True)
+class WindowConfig:
+    width: int = 1280
+    height: int = 720
+    title: str = "Living World"
+    fps: int = 60
+    max_dt: float = 0.05   # longest time step, seconds
+    seed: int = 42         # fallback seed
+
+@dataclass(frozen=True)
+class WorldSizeConfig:
+    # Changing the size breaks existing saves
+    width: int = 10240     # tiles, a multiple of 16
+    height: int = 10240    # tiles, a multiple of 16
+    spawn_radius: int = 10
+
+@dataclass(frozen=True)
+class PlayerConfig:
+    speed: float = 300.0                 # pixels per second
+    reach_tiles: float = 3.0             # interaction distance
+    swing_seconds: float = 0.35          # time between hits
+    message_seconds: float = 3.0
+    autosave_seconds: float = 60
+
+@dataclass(frozen=True)
+class HealthConfig:
+    maximum: float = 100.0
+    regen_per_second: float = 0.5        # from food alone
+    regen_hunger_share: float = 0.8      # 0-1, hunger needed to heal
+    campfire_heal_per_second: float = 0.6
+    campfire_range_tiles: float = 4.0
+
+@dataclass(frozen=True)
+class HungerConfig:
+    maximum: float = 100.0
+    empty_seconds: float = 1500.0        # full to empty while standing
+    starve_damage_per_second: float = 1.0
+    food_values: dict[str, float] = field(
+        default_factory=lambda: {"berries": 10, "cactus pulp": 8, "meat": 20})
+    # Multipliers on how fast hunger drops
+    standing: float = 1.0
+    walking: float = 1.3
+    sprinting: float = 2.5
+    working: float = 1.8
+    resting: float = 0.6                 # still, by a campfire
+
+@dataclass(frozen=True)
+class StaminaConfig:
+    maximum: float = 100.0
+    sprint_multiplier: float = 1.35
+    drain_per_second: float = 20.0
+    regen_standing: float = 25.0
+    regen_walking: float = 8.0
+    regen_delay: float = 1.0             # seconds after sprinting
+    recovered: float = 20.0              # needed to sprint again
+
+@dataclass(frozen=True)
+class DamageConfig:
+    keep_inventory: bool = True
+    fire_per_second: float = 8.0
+    tornado_per_level: float = 4.0       # per second
+    lightning: float = 30.0
+    lightning_radius_tiles: float = 2.0
+    # Damage per bite. Remove an animal to make it harmless.
+    predators: dict[str, float] = field(default_factory=lambda: {"Wolf": 8, "Brown bear": 18, "Black bear": 14, "Polar bear": 18,
+        "Lion": 15, "Jaguar": 14, "Mountain lion": 14})
+    predator_notice_tiles: float = 6.0
+    bite_distance: float = 28.0          # pixels
+    bite_cooldown: float = 1.2           # seconds
+
+@dataclass(frozen=True)
+class ItemConfig:
+    pickup_radius: float = 24            # pixels
+    pickup_delay: float = 1.0            # seconds
+    despawn_seconds: float = 600         # tools never despawn
+    blink_seconds: float = 30            # warning before despawn
+    dig_hits: int = 2
+    refill_seconds: float = 300          # dug sand refills
+    chest_break_hits: int = 3
+    campfire_light_tiles: float = 5.0
+
+@dataclass(frozen=True)
+class GameConfig:
+    window: WindowConfig = WindowConfig()
+    world_size: WorldSizeConfig = WorldSizeConfig()
+    player: PlayerConfig = PlayerConfig()
+    health: HealthConfig = HealthConfig()
+    hunger: HungerConfig = HungerConfig()
+    stamina: StaminaConfig = StaminaConfig()
+    damage: DamageConfig = DamageConfig()
+    items: ItemConfig = ItemConfig()
+
+def validate(config: GameConfig) -> None:
+    require_no_negatives(config)
+    for name, value in (("window.fps", config.window.fps), ("window.max_dt", config.window.max_dt),
+            ("player.speed", config.player.speed), ("health.maximum", config.health.maximum),
+            ("hunger.maximum", config.hunger.maximum), ("hunger.empty_seconds", config.hunger.empty_seconds),
+            ("stamina.maximum", config.stamina.maximum), ("items.dig_hits", config.items.dig_hits),
+            ("items.chest_break_hits", config.items.chest_break_hits)):
+        require(value > 0, f"{name} must be above 0")
+    require_range("health.regen_hunger_share", config.health.regen_hunger_share, 0, 1)
+    require(config.items.campfire_light_tiles >= 0.5, "items.campfire_light_tiles must be at least 0.5")
+
+GAME: GameConfig = GameConfig()
+validate(GAME)

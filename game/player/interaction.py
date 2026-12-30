@@ -6,8 +6,9 @@ from typing import Callable, Protocol
 import pygame
 from game.core.settings import BLOCK_SIZE
 from game.entities.animal import offset_to  # shortest way on the wrapping world
+from game.config.game import GAME
 
-REACH: float = 3.0 * BLOCK_SIZE  # pixels
+REACH: float = GAME.player.reach_tiles * BLOCK_SIZE  # pixels
 
 @dataclass
 class Target:
