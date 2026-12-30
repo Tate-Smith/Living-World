@@ -1,130 +1,102 @@
 # Living-World — Architecture
 
-This document describes the repository's current code structure. It is a practical map for targeted development, not a specification of every planned system.
+A practical map of the current code, for targeted development. It is not a specification of planned systems.
 
 ## Runtime
 
-- Language: Python
-- Framework: Pygame
-- Entry point: `python -m game.main`
-- Main application coordinator: `game/core/game.py`
-- Main settings: `game/core/settings.py`
-
-`Game` creates and connects the player, world, camera, weather, environment, animals, inventory, interaction systems, rendering helpers, and save system. Its main loop handles events, updates systems, draws the frame, and saves state.
+- Python with Pygame and NumPy.
+- Entry point: `python -m game.main`.
+- `main.py` opens the window, then alternates between the title screen and a `Game` for the chosen world.
+- `core/game.py` connects the systems for one world and runs its loop.
 
 ## Repository layout
 
 ```text
 game/
+  main.py                Title screen and world loop
   core/
-    game.py             Main loop and system wiring
-    camera.py           Camera position and screen offset
-    settings.py         Display, timing, seed, and world constants
+    game.py              One world's main loop and system wiring
+    display.py           Window and fullscreen
+    camera.py            Camera position and screen offset
+    settings.py          Display, timing, and world constants
+    game_settings.py     Player settings and new-world fields
+    survival_settings.py Survival, damage, and predator tuning
   world/
-    world.py            Public interface to the world/map
-    map.py              Loaded chunks, terrain edits, plants, damage, regrowth
-    chunk.py            Data for one chunk
-    world_generator.py  Combines procedural generation layers
-    elevation.py        Elevation and terrain classification
-    climate.py          Temperature model
-    rainfall.py         Rainfall model
-    hydrology.py        Coarse water, lakes, and flow data
-    rivers.py           River and inland-water logic
-    soil.py             Soil properties
-    biome.py            Biome definitions and classification
-    plants.py           Plant definitions and placement
-    geology.py          Geological noise and features
-    minerals.py         Mineral placement
-    resources.py        Harvestable resource mapping
-    overview.py         Whole-world overview/minimap image data
-    terrain.py          Terrain types and properties
-    noise.py            Procedural noise helpers
-    growth.py           Regional vegetation recovery
-    cache.py            Cache helpers
+    world.py             Public interface to the world
+    map.py, chunk.py     Loaded chunks, edits, damage, regrowth
+    placed.py            Placed campfires and chests
+    world_generator.py   Combines the generation layers
+    elevation.py, climate.py, rainfall.py, hydrology.py, rivers.py
+    soil.py, biome.py, plants.py, geology.py, minerals.py
+    terrain.py, noise.py, continents.py, cache.py
+    resources.py         Harvest rules and drops
+    growth.py            Regional vegetation recovery
+    overview.py          Minimap image data
   entities/
-    entity.py           Base entity
-    entity_manager.py   Entity collection management
-    animal.py           Individual animal state, needs, decisions, movement
-    animal_manager.py   Spawning, streaming, population, hunting, breeding, drawing
-    species.py          Species definitions and habitat/behavior parameters
-    survival.py         Animal survival, reproduction, lifespan, and carcass rules
-    spatial_grid.py     Spatial lookup for nearby entities
-    behavior.py         Behavior-related definitions/helpers
-    interactions.py     Entity interaction helpers
-  systems/
-    weather_system.py   Weather and storm simulation
-    storms.py           Storm behavior/data
-    environment.py      Snow, wetness, flooding, and vegetation recovery updates
-    wildfire.py         Wildfire simulation
-    time_system.py      Day/night clock
-    save_system.py      Save-file loading and writing
+    animal.py            One animal: needs, decisions, movement
+    animal_manager.py    Spawning, streaming, hunting, breeding, drawing
+    species.py, survival.py, spatial_grid.py
+    entity.py, entity_manager.py
+    behavior.py, interactions.py   Unused placeholders
   player/
-    player.py           Player state and movement
-    player_controller.py Player input/controller
-    interaction.py      Target selection and interaction
-    harvesting.py       Harvesting and scavenging actions
+    player.py, player_controller.py
+    interaction.py       Target selection
+    harvesting.py        Harvesting and scavenging
+    digging.py           Shovel digging and dug patches
+    furniture.py         Placing, opening, breaking campfires and chests
+    vitals.py            Health, hunger, stamina
   items/
-    item.py             Item definition
-    registry.py         Item registry
-    inventory.py        Inventory and stack behavior
-    dropped.py          Dropped items in the world
-  render/
-    map_renderer.py     Terrain/chunk rendering
-    tileset.py          Terrain tile images and variants
-    animal_sprites.py   Animal animation frames
-    minimap.py          Minimap
-    weather_view.py     Weather and fire visuals
-    effects.py          Harvesting effects
-    interaction_view.py Interaction prompts
-    remains.py          Carcass sprite treatment
-    slots.py            Hotbar/slot drawing
+    item.py, registry.py Item definitions
+    tools.py             Tool power and durability
+    recipes.py           Crafting recipes
+    inventory.py         Stacks, slots, crafting transaction
+    dropped.py           Items on the ground
+  systems/
+    weather_system.py, storms.py, wildfire.py
+    environment.py       Snow, wetness, flooding, recovery
+    time_system.py       Day/night clock
+    hazards.py           Damage to the player
+    save_system.py       Reads and writes a save file
+    world_library.py     Lists, creates, and deletes worlds
+  render/                Map, sprites, minimap, weather, effects, slots,
+                         bars, placed objects, death screen
   ui/
-    inventory_screen.py Inventory interface
-    interface.py        UI interface helpers
-    menus.py            Menu helpers
+    title_screen.py      Menus shown with no world loaded
+    menus.py             Menu pages and game states
+    inventory_screen.py, crafting_screen.py, chest_screen.py
+    interface.py         Unused placeholder
 
-assets/
-  animals/              Animal sprite sheets/images
-  tiles/                Terrain tile art (where present)
-
-saves/
-  world.json            Local world save currently tracked in this repository
+assets/                  animals/, items/, objects/, tiles/
+saves/                   Not tracked: worlds/*.json, settings.json
 ```
 
 ## Main system relationships
 
-### World generation and access
+### World access
+`World` is the interface gameplay systems use. It delegates tiles and damage to `Map`, and owns the placed objects so collision includes them. Generation is seeded per world. `Map` generates chunks on demand and keeps changes separately so they survive unloading.
 
-`World` is the public interface used by gameplay systems. It delegates tile/chunk storage and edits to `Map`, while procedural generation is composed by `world_generator.py` from elevation, climate, rainfall, hydrology, soil, biome, plant, and mineral layers.
+### Interaction
+`InteractionSystem` asks each target source (`Scavenger`, `Harvester`, `Digger`, `Furniture`) for targets and picks one. A new interactable implements `targets(position, reach)`.
 
-The world is divided into chunks. `Map` generates chunks when needed and stores loaded chunks separately from persistent edits and damage records. Coordinates wrap at world boundaries. The renderer loads/draws chunks around the camera.
+### Items
+`registry.py` defines items, `tools.py` adds tool values, `resources.py` sets harvest drops, and `recipes.py` sets crafting.
 
-Gameplay systems should generally call methods on `World` rather than reaching into `Map` or chunk internals directly.
-
-### Animals and entities
-
-`Animal` represents an individual animal: species, position, age, hunger, rest, breeding readiness, decisions, and movement.
-
-`AnimalManager` owns the population. It handles chunk-based spawning and streaming, catch-up for unloaded groups, spatial lookup, hunting, breeding, deaths, carcasses, save/load, and drawable generation.
-
-`Species` definitions in `species.py` describe habitat, group size, movement, speed, flight, hunting relationships, sight, and spawn weighting. Survival and life-cycle constants/rules are in `survival.py`.
-
-### Environment and weather
-
-`WeatherSystem` simulates local weather and moving storms. `Environment` uses weather to update snow, ground wetness, flooding, and vegetation recovery. `WildfireSystem` handles fires. The main game loop passes relevant world/weather information between these systems.
-
-### Player interaction and items
-
-The player controller handles movement. Interaction and harvesting systems select and perform actions against the world or animals. Items are registered in `items/registry.py`; inventory and dropped-item systems manage collected resources.
+### Survival
+`Hazards` applies environmental and predator damage, then `Vitals` updates health, hunger, and stamina. `Game` handles death and respawn.
 
 ### Saving
+`Game` collects each system's `get_state()` and passes it to `SaveSystem`. A new stateful system needs `get_state` and `load_state`, plus an entry in `_save_game` and `_load_game`. Loaders skip missing keys, so older saves still load.
 
-`Game` coordinates save/load and asks each stateful system for its state. `SaveSystem` writes the combined state to `saves/world.json`. When changing a system's persistent data, preserve compatibility with older saves where practical by providing defaults for newly added fields.
+## Extending
+
+- **Item or recipe:** add to `registry.py` or `recipes.py`, with an icon in `assets/items/`.
+- **Animal:** add to `species.py`, with art in `assets/animals/`.
+- **Setting:** add an `Option` to `SETTINGS`.
+- **World option:** add to `WORLD_OPTIONS`, then read it in `Game`.
 
 ## Important boundaries
 
-- Keep rendering separate from simulation where the existing architecture already does so.
-- Keep species-specific data in species definitions rather than scattering special cases across unrelated files.
-- Use `World` as the interface for world queries and changes.
-- Keep chunk loading and unloading in the world/map/rendering flow; entity simulation must not accidentally force large numbers of chunks to generate.
-- Keep save/load responsibilities in the owning systems and coordinate their state through `Game`.
+- Keep rendering separate from simulation.
+- Use `World` for world queries and changes.
+- Entity simulation must not force chunks to generate.
+- Each system owns its saved state.
