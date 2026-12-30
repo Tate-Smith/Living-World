@@ -39,9 +39,8 @@ class Digger:
             for y in range(here_y - span, here_y + span + 1):
                 center = pygame.Vector2(x + 0.5, y + 0.5) * BLOCK_SIZE
                 spot = (x % WORLD_WIDTH, y % WORLD_HEIGHT)
-                if (position.distance_to(center) > reach or spot in self._dug
-                        or self._world.get_tile_name(x, y) not in DIGGABLE
-                        or self._world.get_plant_name(x, y)):
+                if (position.distance_to(center) > reach or spot in self._dug or self._world.get_tile_name(x, y) not in DIGGABLE
+                        or self._world.get_plant_name(x, y) or self._world.get_placed().get(x, y)):
                     continue
                 found.append(Target(center, "Dig sand", lambda spot=spot: self._dig(spot), priority=2,  # plants and remains come first
                                     repeat=True, progress=self._hits.get(spot, 0) / DIG_HITS))

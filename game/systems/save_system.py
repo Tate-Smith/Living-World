@@ -3,6 +3,7 @@
 
 import json
 import os
+import time
 
 VERSION = 1  # raise this if the save layout changes
 
@@ -10,6 +11,14 @@ class SaveSystem:
     def __init__(self, path: str, seed: int):
         self._path = path
         self._seed = seed
+
+    def exists(self) -> bool:
+        return os.path.exists(self._path)
+
+    def archive(self) -> None:
+        # Renames the save, so a new world starts fresh and the old one is kept
+        if self.exists():
+            os.replace(self._path, f"{self._path}.{time.strftime('%Y%m%d-%H%M%S')}.bak")
 
     def save(self, data: dict):
         folder = os.path.dirname(self._path)

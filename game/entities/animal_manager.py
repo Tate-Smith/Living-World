@@ -47,6 +47,9 @@ class AnimalManager(EntityManager):
     def describe(self) -> str:
         return (f"Animals: {len(self._entities)}, starved {self._deaths['hunger']}, " f"old age {self._deaths['old age']}")
 
+    def get_all(self) -> list[Animal]:
+        return list(self._entities.values())
+
     # ---------- Creating animals ----------
 
     def _create(self, species: Species, x: float, y: float, home: tuple, age: float) -> Animal:

@@ -34,6 +34,13 @@ class Inventory:
         self._held: ItemStack | None = None  # stack on the mouse cursor
         self._overflow: list[ItemStack] = []  # didn't fit when loading
 
+    def take_all(self) -> list[ItemStack]:
+        # Empties everything, for dropping when you die
+        stacks = [s for s in self._slots + [self._held] + self._overflow if s]
+        self._slots = [None] * SLOT_COUNT
+        self._held, self._overflow = None, []
+        return stacks
+
     # ---------- Adding and removing ----------
 
     def add(self, item_id: str, amount: int = 1, durability: int | None = None) -> int:
@@ -79,6 +86,17 @@ class Inventory:
                     self._slots[i] = None
         return True
 
+    def craft(self, costs: list[tuple[str, int]], item_id: str, amount: int) -> bool:
+        # Works on a copy first, so a full inventory can't eat your ingredients
+        trial = Inventory()
+        trial._slots = [ItemStack(*s.to_list()) if s else None for s in self._slots]
+        if not all(trial.remove(cost, count) for cost, count in costs):
+            return False
+        if trial._store(item_id, amount):  # something didn't fit
+            return False
+        self._slots = trial._slots
+        return True
+
     # ---------- Tools ----------
 
     def wear_selected(self) -> str | None:
@@ -114,8 +132,9 @@ class Inventory:
     def get_held(self) -> ItemStack | None:
         return self._held
 
-    def left_click(self, index: int) -> None:
-        slot, held = self._slots[index], self._held
+    def left_click(self, index: int, slots: list[ItemStack | None] | None = None) -> None:
+        slots = self._slots if slots is None else slots  # a chest passes its own
+        slot, held = slots[index], self._held
         # Tools never merge, so clicking one onto another swaps them
         if slot and held and slot.item_id == held.item_id and max_stack(slot.item_id) > 1:
             moved = max(0, min(held.amount, max_stack(slot.item_id) - slot.amount))
@@ -124,20 +143,21 @@ class Inventory:
             if held.amount == 0:
                 self._held = None
         else:  # pick up, put down, or swap
-            self._slots[index], self._held = held, slot
+            slots[index], self._held = held, slot
 
-    def right_click(self, index: int) -> None:
-        slot, held = self._slots[index], self._held
+    def right_click(self, index: int, slots: list[ItemStack | None] | None = None) -> None:
+        slots = self._slots if slots is None else slots
+        slot, held = slots[index], self._held
         if held is None:
             if slot:  # take half, rounded up
                 half = (slot.amount + 1) // 2
                 self._held = ItemStack(slot.item_id, half, slot.durability)
                 slot.amount -= half
                 if slot.amount == 0:
-                    self._slots[index] = None
+                    slots[index] = None
             return
         if slot is None:  # put down one
-            self._slots[index] = ItemStack(held.item_id, 1, held.durability)
+            slots[index] = ItemStack(held.item_id, 1, held.durability)
         elif slot.item_id == held.item_id and slot.amount < max_stack(slot.item_id):
             slot.amount += 1
         else:

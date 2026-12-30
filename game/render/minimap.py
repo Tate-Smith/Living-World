@@ -25,6 +25,9 @@ class Minimap:
     def toggle(self):
         self._visible = not self._visible
 
+    def set_visible(self, visible: bool) -> None:
+        self._visible = visible
+
     def draw(self, screen: pygame.Surface, pos: pygame.Vector2, world_size: pygame.Vector2):
         if not self._visible:
             return

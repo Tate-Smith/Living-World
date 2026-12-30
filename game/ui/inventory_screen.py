@@ -26,6 +26,10 @@ class InventoryScreen:
         self._inventory.return_held()
         self._open = False
 
+    def draw_tooltip(self, screen: pygame.Surface, stack: ItemStack) -> None:
+        # Lets other panels, like chests, show the same tooltip
+        self._tooltip(screen, stack, pygame.mouse.get_pos())
+
     def click(self, position: tuple[int, int], button: int, screen_size: tuple[int, int]) -> bool:
         # Returns False if the click was outside the panel
         for i, rect in slot_rects(screen_size, backpack=True):

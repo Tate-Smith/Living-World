@@ -11,6 +11,7 @@ from game.entities.survival import (BIG, SMALL, HUNGER_SECONDS, HUNGRY, TIRES_AF
 from game.world.world import World
 from game.systems.weather_system import shortest
 from typing import Callable
+from game.core import survival_settings as rules
 
 WATER = ("water", "deep water", "lake", "river")
 RADIUS = 8  # collision size in pixels
@@ -169,6 +170,9 @@ class Animal(Entity):
         # Fire and tornadoes are noticed from farther than anything else
         danger = (self._closest(others, DANGERS, 12 * BLOCK_SIZE) or self._closest(others, species.flees, sight))
         prey = self._closest(others, species.hunts, sight) if self.is_hungry() and not self._resting else None
+        # Predators come after you when you get close, hungry or not
+        if (not prey and species.name in rules.PREDATOR_DAMAGE and not self._resting and not self.is_young()):
+            prey = self._closest(others, ("Player",), rules.PREDATOR_NOTICE_TILES * BLOCK_SIZE)
         fast = "fly" if species.flies else "run"
 
         if danger:                       # 1. get directly away
@@ -217,6 +221,9 @@ class Animal(Entity):
 
     def set_resting(self, resting: bool):
         self._resting = resting
+
+    def is_resting(self) -> bool:
+        return self._resting
 
     def get_state(self) -> dict:
         return {"species": self._species.name, "x": self._position.x, "y": self._position.y,

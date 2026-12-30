@@ -18,17 +18,22 @@ from game.world.overview import overview
 from game.world.growth import RegionalGrowth
 from game.render.map_renderer import MapRenderer
 from typing import Callable
+from game.world.placed import PlacedObjects
 
 class World:
     def __init__(self, seed=42):
         self._seed = seed  # remembered so other methods can use it
         self._map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed=seed)
+        self._placed: PlacedObjects = PlacedObjects()
         self._renderer: MapRenderer = MapRenderer(self._map)
         self._growth: RegionalGrowth = RegionalGrowth(WORLD_WIDTH, WORLD_HEIGHT, seed)
         water_map(WORLD_WIDTH, WORLD_HEIGHT, seed)  # do the slow water step at startup
         
     def overview(self):
         return overview(WORLD_WIDTH, WORLD_HEIGHT, self._seed, 1024)
+
+    def get_placed(self) -> PlacedObjects:
+        return self._placed
 
     def size_px(self):
         # Returns the size of the world in pixels
@@ -74,6 +79,9 @@ class World:
         # True if a circle of radius r at pos touches solid terrain or a tree
         xs : range = range(int(pos.x - r) // BLOCK_SIZE, int(pos.x + r - 1) // BLOCK_SIZE + 1)
         ys : range = range(int(pos.y - r) // BLOCK_SIZE, int(pos.y + r - 1) // BLOCK_SIZE + 1)
+
+        if self._placed.blocks(xs, ys):
+            return True
 
         tiles = (self._map.get_tile(x, y) for y in ys for x in xs)
         if any(t is None or t.get_solid() for t in tiles):
