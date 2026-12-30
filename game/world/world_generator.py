@@ -1,7 +1,7 @@
 # Puts the layers together: land, then water and ice, then biomes and plants
 
 import numpy as np
-from game.world.elevation import elevation, terrain_ids, TERRAINS, LEVEL_METERS
+from game.world.elevation import elevation, terrain_ids, TERRAINS
 from game.world.climate import temperature
 from game.world.rainfall import rainfall
 from game.world.rivers import river_tiles, lake_levels, inland
@@ -11,8 +11,7 @@ from game.world.geology import noise_layer
 from game.world.biome import classify, BIOMES, BIOME_NAMES
 from game.world.terrain import DEEP_WATER, WATER, SAND, GRASS, HIGHLAND, VOLCANIC, LAVA, LAKE, RIVER, ICE
 from game.world.minerals import place_minerals
-
-FREEZING = -6  # °C, water freezes below this
+from game.config.world import active
 
 # The ground for each biome, in the same order as BIOME_NAMES
 BIOME_GROUND = [b.get_ground() for b in BIOMES]
@@ -61,12 +60,12 @@ def generate(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: i
     surface = np.where(lake, level, elev)
 
     water = np.isin(ids, [ALL_TERRAINS.index(t) for t in (DEEP_WATER, WATER, LAKE, RIVER)])
-    cold = temperature(*where, surface) < FREEZING
+    cold = temperature(*where, surface) < active().water.freezing
     ids = np.where(water & cold, ALL_TERRAINS.index(ICE), ids)
 
     ids, plants = apply_biomes(ids, elev, *where)
     plants = place_minerals(*where, ids, plants, ALL_TERRAINS)
-    heights = (np.maximum(surface, 0) // LEVEL_METERS).astype(int)
+    heights = (np.maximum(surface, 0) // active().elevation.level_meters).astype(int)
     return ids, heights, plants
 
 def biome_info(x: int, y: int, world_w: int, world_h: int, seed: int):

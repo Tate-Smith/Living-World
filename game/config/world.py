@@ -1,0 +1,137 @@
+# World generation settings. Each save keeps its own copy, so editing the
+# defaults here only affects NEW worlds.
+
+from dataclasses import dataclass, asdict, fields, is_dataclass, replace
+from typing import Any
+from game.config.validate import require, require_range
+
+@dataclass(frozen=True)
+class ClimateConfig:
+    warmest: float = 30.0        # °C at sea level, middle of the warm band
+    coldest: float = -8.0        # °C at sea level, middle of the cold band
+    cooling: float = 6.5         # °C lost per 1000 m of height
+    season_shift: float = 0.07   # band movement, fraction of world height (0-0.5)
+
+@dataclass(frozen=True)
+class ElevationConfig:
+    # m where water, sand, grass, highland, rock and snow begin (in order, minus water's floor)
+    terrain_limits: tuple[float, ...] = (-200, 0, 8, 600, 1400)
+    # Each continentalness value (0-1) maps to the elevation (m) below it
+    continent_points: tuple[float, ...] = (0.0, 0.40, 0.46, 0.52, 0.535, 0.60, 1.0)
+    elevation_points: tuple[float, ...] = (-4000, -3000, -200, 0, 8, 150, 500)
+    level_meters: int = 50             # m per ledge level
+    snow_temperature: float = -3.0     # °C, land colder than this is snow
+    hill_height: float = 600.0         # m
+    mountain_height: float = 1500.0    # m
+    peak_height: float = 2000.0        # m added on crags
+    rift_depth: float = 250.0          # m
+    plateau_height: float = 600.0      # m
+    mound_height: float = 300.0        # m, scales small bumps
+    land_volcano_height: float = 1500.0  # m above the ground around it
+    sea_volcano_peak: float = 900.0      # m above sea level
+
+@dataclass(frozen=True)
+class WaterConfig:
+    freezing: float = -6.0             # °C, water turns to ice below this
+    river_flow: float = 30000.0        # flow needed for a river; lower = more rivers
+    river_max_half_width: float = 8.0  # tiles (0.5-16)
+    ocean_min_cells: int = 2000        # smaller below-sea areas are inland pits
+    lake_min_cells: int = 8            # smaller lakes are skipped
+
+@dataclass(frozen=True)
+class GeologyConfig:
+    plate_count: int = 16          # 2-64
+    land_volcanoes: int = 7        # at most
+    sea_volcanoes: int = 4         # at most
+    # A deposit forms where ore noise is above this (0-1, higher = rarer)
+    coal_threshold: float = 0.74
+    iron_threshold: float = 0.74
+    copper_threshold: float = 0.74
+    gold_threshold: float = 0.80
+
+@dataclass(frozen=True)
+class SoilConfig:
+    # 0-1 for sandstone, limestone, granite, metamorphic, basalt
+    rock_fertility: tuple[float, ...] = (0.45, 0.70, 0.40, 0.45, 0.85)
+
+@dataclass(frozen=True)
+class MineralConfig:
+    # Share of tiles (0-1) that get an outcrop
+    coal_share: float = 0.05
+    iron_share: float = 0.04
+    copper_share: float = 0.035
+    gold_share: float = 0.01
+    bare_rock_share: float = 0.05     # boulders on rocky ground
+    loose_share: float = 0.003        # boulders elsewhere
+    pebble_share: float = 0.006       # loose rocks on ordinary ground
+    rocky_pebble_share: float = 0.04  # loose rocks on rocky ground
+
+@dataclass(frozen=True)
+class WorldConfig:
+    climate: ClimateConfig = ClimateConfig()
+    elevation: ElevationConfig = ElevationConfig()
+    water: WaterConfig = WaterConfig()
+    geology: GeologyConfig = GeologyConfig()
+    soil: SoilConfig = SoilConfig()
+    minerals: MineralConfig = MineralConfig()
+
+def validate(config: WorldConfig) -> None:
+    c, e, w = config.climate, config.elevation, config.water
+    g, m = config.geology, config.minerals
+    require(c.warmest > c.coldest, "climate.warmest must be above climate.coldest")
+    require(c.cooling >= 0, "climate.cooling can't be negative")
+    require_range("climate.season_shift", c.season_shift, 0, 0.5)
+
+    limits = e.terrain_limits
+    require(len(limits) == 5 and all(a < b for a, b in zip(limits, limits[1:])), "elevation.terrain_limits needs 5 increasing values")
+    require(limits[1] == 0, "elevation.terrain_limits[1] is sea level and must be 0")
+    points = e.continent_points
+    require(len(points) == len(e.elevation_points), "elevation.continent_points and elevation_points must be the same length")
+    require(all(a < b for a, b in zip(points, points[1:])), "elevation.continent_points must increase")
+    require(e.level_meters > 0, "elevation.level_meters must be above 0")
+
+    require(w.river_flow > 0, "water.river_flow must be above 0")
+    require_range("water.river_max_half_width", w.river_max_half_width, 0.5, 16)
+    require(w.ocean_min_cells >= 1 and w.lake_min_cells >= 1, "water cell minimums must be at least 1")
+
+    require_range("geology.plate_count", g.plate_count, 2, 64)
+    require(g.land_volcanoes >= 0 and g.sea_volcanoes >= 0, "volcano counts can't be negative")
+    for name in ("coal", "iron", "copper", "gold"):
+        require_range(f"geology.{name}_threshold", getattr(g, f"{name}_threshold"), 0, 1)
+
+    require(len(config.soil.rock_fertility) == 5, "soil.rock_fertility needs 5 values")
+    for value in config.soil.rock_fertility:
+        require_range("soil.rock_fertility", value, 0, 1)
+    for field in fields(m):
+        require_range(f"minerals.{field.name}", getattr(m, field.name), 0, 1)
+
+DEFAULTS: WorldConfig = WorldConfig()
+validate(DEFAULTS)  # a typo above stops the game at startup
+_active: WorldConfig = DEFAULTS
+
+def _build(defaults: Any, saved: dict) -> Any:
+    # Saved values laid over the defaults, so settings added later still get a value
+    changes: dict = {}
+    for field in fields(defaults):
+        if field.name not in saved:
+            continue
+        value, current = saved[field.name], getattr(defaults, field.name)
+        if is_dataclass(current):
+            value = _build(current, value)
+        elif isinstance(current, tuple):
+            value = tuple(value)  # JSON turns tuples into lists
+        changes[field.name] = value
+    return replace(defaults, **changes)
+
+def active() -> WorldConfig:
+    # Call this inside functions, never at import time, or you'll miss a world's own values
+    return _active
+
+def use_world_config(saved: dict | None) -> None:
+    global _active
+    config = _build(DEFAULTS, saved or {})
+    validate(config)
+    _active = config
+
+def world_config_state() -> dict:
+    return asdict(_active)

@@ -7,9 +7,9 @@ import numpy as np
 from game.world.elevation import elevation
 from game.world.climate import temperature
 from game.world.rainfall import rainfall
+from game.config.world import active
 
 GRID = 1024         # the water map is GRID x GRID cells
-RIVER_FLOW = 30000  # flow needed to form a river. Lower = more rivers.
 
 def neighbors(i: int):
     # The 8 cells around cell i, wrapping at the edges. Cells are numbered
@@ -34,7 +34,7 @@ def find_ocean(height: list):
                 if not seen[n] and height[n] <= 0:
                     seen[n] = True
                     region.append(n)
-        if len(region) > 2000:
+        if len(region) > active().water.ocean_min_cells:
             for i in region:
                 ocean[i] = True
     return ocean
@@ -71,8 +71,7 @@ def flood(height: list, ocean: list):
 @lru_cache
 def water_map(world_w: int, world_h: int, seed: int):
     print("Calculating rivers and lakes...")
-    xs, ys = np.meshgrid(np.arange(GRID) * world_w // GRID,
-                         np.arange(GRID) * world_h // GRID)
+    xs, ys = np.meshgrid(np.arange(GRID) * world_w // GRID, np.arange(GRID) * world_h // GRID)
     elev = elevation(xs, ys, world_w, world_h, seed)
     rain = rainfall(xs, ys, world_w, world_h, seed)
     temp = temperature(xs, ys, world_w, world_h, seed, elev)
@@ -104,7 +103,7 @@ def water_map(world_w: int, world_h: int, seed: int):
             demand = sum(lake_loss[c] for c in cells)  # evaporation if full
             full = min(1.0, flow[i] / demand)
             count = int(full * len(cells))
-            if count >= 8:             # skip tiny puddles
+            if count >= active().water.lake_min_cells:            # skip tiny puddles
                 cells = sorted(cells, key=height.__getitem__)[:count]
                 surface = filled[i] if full == 1.0 else height[cells[-1]]
                 for c in cells:

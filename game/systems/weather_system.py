@@ -4,12 +4,13 @@ import math
 import random
 import numpy as np
 from game.world.geology import noise_layer
-from game.world.elevation import elevation, LIMITS
+from game.world.elevation import elevation
 from game.world.climate import temperature, band_angle
 from game.world.rainfall import rainfall
 from game.world.hydrology import GRID, water_map
 from game.world.world_generator import biome_info
 from game.systems.storms import Storm, STORM_TABLES
+from game.config.world import active
 
 RARITY = 3             # each level is 3x rarer than the one below
 LAND_WEAKEN = 20       # seconds over land for a hurricane to lose a level
@@ -260,7 +261,7 @@ class WeatherSystem:
             ground = elevation(np.array([sx]), np.array([sy]), self._width, self._height, self._seed)[0]
             if storm.get_kind() == "hurricane" and ground > 0:
                 storm.over_land(0.25, LAND_WEAKEN)
-            elif storm.get_kind() == "tornado" and ground < LIMITS[0]:
+            elif storm.get_kind() == "tornado" and ground < active().elevation.terrain_limits[0]:
                 self._storms.remove(storm)
 
     def _random_level(self):

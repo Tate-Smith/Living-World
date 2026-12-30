@@ -43,6 +43,8 @@ from game.ui.inventory_screen import InventoryScreen
 from game.ui.crafting_screen import CraftingScreen
 from game.ui.chest_screen import ChestScreen
 from game.ui.menus import Menus, GameState
+from game.config.world import use_world_config, world_config_state
+from game.world.reset import clear_generation_caches
 
 YEAR_SECONDS = 120000  # one game year in real seconds (about 33 hours)
 AUTOSAVE_SECONDS = 60
@@ -63,6 +65,9 @@ class Game:
         data: dict = self._saves.load()
 
         # The world and the player
+        # Must happen before anything is generated
+        use_world_config(data.get("world_config"))
+        clear_generation_caches()
         self._world: World = World(seed=info.seed)
         if "spawn" in data:
             spawn = pygame.Vector2(data["spawn"])
@@ -155,6 +160,7 @@ class Game:
             "spawn": [self._spawn.x, self._spawn.y],
             "weather": self._weather.get_state(),
             "fires": self._fires.get_state(),
+            "world_config": world_config_state(),
         })
 
     def _load_game(self, data: dict) -> None:

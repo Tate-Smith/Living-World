@@ -2,9 +2,11 @@
 
 import numpy as np
 from game.world.geology import noise_layer, wrapped
-from game.world.hydrology import GRID, RIVER_FLOW, water_map, sample
+from game.world.hydrology import GRID, water_map, sample
+from game.config.world import active
 
 def river_tiles(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: int):
+    w = active().water
     # True where a tile is in a river. Meant for small areas such as one chunk.
     water = water_map(world_w, world_h, seed)
     cell_w, cell_h = world_w / GRID, world_h / GRID
@@ -20,7 +22,7 @@ def river_tiles(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed
     for row in rows:
         for col in columns:
             flow, target = water["flow"][row, col], water["receiver"][row, col]
-            if flow < RIVER_FLOW or target < 0:
+            if flow < w.river_flow or target < 0:
                 continue
             # A river piece is a line from this cell to the one it drains into
             ax, ay = col * cell_w, row * cell_h
@@ -30,7 +32,7 @@ def river_tiles(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed
             rx, ry = wrapped(px - ax, world_w), wrapped(py - ay, world_h)
             along = np.clip((rx * dx + ry * dy) / (dx * dx + dy * dy), 0, 1)
             distance = np.hypot(rx - along * dx, ry - along * dy)
-            half_width = min(8.0, 1.2 * np.sqrt(flow / RIVER_FLOW))  # more water = wider
+            half_width = min(w.river_max_half_width, 1.2 * np.sqrt(flow / w.river_flow))  # more water = wider
             result |= distance <= half_width
     return result
 

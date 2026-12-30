@@ -3,10 +3,11 @@
 import numpy as np
 from game.world.elevation import elevation, terrain_ids
 from game.world.climate import temperature
-from game.world.hydrology import GRID, RIVER_FLOW, water_map
+from game.world.hydrology import GRID, water_map
 from game.world.geology import volcano_distance
-from game.world.world_generator import apply_biomes, ALL_TERRAINS, FREEZING
+from game.world.world_generator import apply_biomes, ALL_TERRAINS
 from game.world.terrain import SAND, LAKE, ICE
+from game.config.world import active
 
 def overview(world_w: int, world_h: int, seed: int, size: int):
     # Returns a (size, size, 3) array of colors, one sample per pixel
@@ -20,7 +21,7 @@ def overview(world_w: int, world_h: int, seed: int, size: int):
     ocean = water["ocean"][gy, gx]
     level = water["level"][gy, gx]
     lake = (level > elev) & (volcano_distance(*where) >= 0.5)
-    river = water["flow"][gy, gx] >= RIVER_FLOW
+    river = water["flow"][gy, gx] >= active().water.river_flow
 
     ids = terrain_ids(elev, *where)
     ids = np.where((elev <= 0) & ~ocean, ALL_TERRAINS.index(SAND), ids)  # dry pits
@@ -28,7 +29,7 @@ def overview(world_w: int, world_h: int, seed: int, size: int):
 
     ids = np.where(lake | river, ALL_TERRAINS.index(LAKE), ids)
     surface = np.where(lake, level, elev)
-    cold = temperature(*where, surface) < FREEZING
+    cold = temperature(*where, surface) < active().water.freezing
     ids = np.where((ocean | lake | river) & cold, ALL_TERRAINS.index(ICE), ids)
 
     colors = np.array([t.get_color() for t in ALL_TERRAINS])[ids]

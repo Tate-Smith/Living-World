@@ -5,8 +5,7 @@ import numpy as np
 from game.world.noise import fractal_noise
 from game.world.continents import continentalness
 from game.world.cache import remember
-
-PLATE_COUNT = 16
+from game.config.world import active
 
 # Rock type ids (positions in ROCK_NAMES)
 SANDSTONE, LIMESTONE, GRANITE, METAMORPHIC, BASALT = range(5)
@@ -23,12 +22,13 @@ def noise_layer(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, size
 
 @lru_cache
 def make_plates(world_w: int, world_h: int, seed: int):
+    count = active().geology.plate_count
     # Picks each plate's center and drift direction. lru_cache remembers the
     # result, so this runs once instead of once per chunk.
     rng = np.random.default_rng(seed)
-    centers = rng.random((PLATE_COUNT, 2)) * (world_w, world_h)
-    angles = rng.random(PLATE_COUNT) * 2 * np.pi
-    speeds = 0.5 + 0.5 * rng.random(PLATE_COUNT)
+    centers = rng.random((count, 2)) * (world_w, world_h)
+    angles = rng.random(count) * 2 * np.pi
+    speeds = 0.5 + 0.5 * rng.random(count)
     drifts = np.stack([np.cos(angles), np.sin(angles)], axis=1) * speeds[:, None]
     return centers, drifts
 
@@ -59,8 +59,8 @@ def boundaries(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed:
 
     uplift = np.zeros(xs.shape)
     rift = np.zeros(xs.shape)
-    for i in range(PLATE_COUNT):
-        for j in range(i + 1, PLATE_COUNT):
+    for i in range(len(centers)):
+        for j in range(i + 1, len(centers)):
             # Direction from plate i to plate j
             dx = wrapped(centers[j, 0] - centers[i, 0], world_w)
             dy = wrapped(centers[j, 1] - centers[i, 1], world_h)
@@ -84,7 +84,7 @@ def make_volcanoes(world_w: int, world_h: int, seed: int):
     continent = continentalness(xs, ys, world_w, world_h, seed)
 
     chosen = []
-    land_left, sea_left = 7, 4  # how many of each we want at most
+    land_left, sea_left = active().geology.land_volcanoes, active().geology.sea_volcanoes
     for x, y, up, c in zip(xs.tolist(), ys.tolist(), uplift, continent):
         on_land = c > 0.58 and land_left > 0
         in_sea = c < 0.44 and sea_left > 0
@@ -151,12 +151,14 @@ def rock_types(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed:
 def ores(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: int, rock: np.ndarray):
     # Which ore deposit is in each tile. Each ore only forms in certain rock.
     result = np.zeros(xs.shape, dtype=int)
-    rules = [(COAL, [SANDSTONE]), (IRON, [LIMESTONE, SANDSTONE]), (COPPER, [BASALT, GRANITE]), (GOLD, [METAMORPHIC, GRANITE])]
-    for ore, hosts in rules:
+    g = active().geology
+    rules = [(COAL, [SANDSTONE], g.coal_threshold), (IRON, [LIMESTONE, SANDSTONE], g.iron_threshold),
+             (COPPER, [BASALT, GRANITE], g.copper_threshold), (GOLD, [METAMORPHIC, GRANITE], g.gold_threshold)]
+    for ore, hosts, threshold in rules:
         # Each ore has its own noise, and deposits are the highest patches
         n = noise_layer(xs, ys, world_w, world_h, 48, seed + 800 + ore * 10, 2)
-        threshold = 0.80 if ore == GOLD else 0.74  # gold is rarer
         result = np.where((n > threshold) & np.isin(rock, hosts), ore, result)
+    return result
     return result
 
 def geology_at(x: int, y: int, world_w: int, world_h: int, seed: int):
