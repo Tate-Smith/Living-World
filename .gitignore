@@ -35,6 +35,7 @@ biomes.png
 build/
 dist/
 *.egg-info/
+saves/
 
 # Temporary files
 *.log

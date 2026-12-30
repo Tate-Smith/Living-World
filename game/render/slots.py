@@ -4,6 +4,7 @@ import os
 import pygame
 from game.items.inventory import Inventory, ItemStack, HOTBAR_SIZE, BACKPACK_COLUMNS, SLOT_COUNT, BACKPACK_ROWS
 from game.items.registry import display_name
+from game.items.tools import max_durability
 
 ICON_FOLDER = os.path.join("assets", "items")
 SLOT = 40  # slot size in pixels
@@ -19,6 +20,8 @@ def panel_rect(screen_size: tuple[int, int]) -> pygame.Rect:
     height = (BACKPACK_ROWS + 1) * step - GAP + HOTBAR_SPACE + PADDING * 2
     panel = pygame.Rect(0, 0, width, height)
     panel.center = (screen_size[0] // 2, screen_size[1] // 2)
+    # Leave room on the right for the crafting panel (320 wide plus an 8 gap)
+    panel.x = max(0, min(panel.x, screen_size[0] - panel.width - 328))
     return panel
 
 def slot_rects(screen_size: tuple[int, int], backpack: bool) -> list[tuple[int, pygame.Rect]]:
@@ -34,8 +37,7 @@ def slot_rects(screen_size: tuple[int, int], backpack: bool) -> list[tuple[int, 
     rects: list[tuple[int, pygame.Rect]] = []
     for i in range(HOTBAR_SIZE, SLOT_COUNT):  # backpack rows on top
         row, column = divmod(i - HOTBAR_SIZE, BACKPACK_COLUMNS)
-        rects.append((i, pygame.Rect(panel.x + PADDING + column * step,
-                                     panel.y + PADDING + row * step, OPEN_SLOT, OPEN_SLOT)))
+        rects.append((i, pygame.Rect(panel.x + PADDING + column * step, panel.y + PADDING + row * step, OPEN_SLOT, OPEN_SLOT)))
     left = panel.centerx - (HOTBAR_SIZE * step - GAP) // 2  # hotbar centered underneath
     top = panel.y + PADDING + BACKPACK_ROWS * step + HOTBAR_SPACE
     rects += [(i, pygame.Rect(left + i * step, top, OPEN_SLOT, OPEN_SLOT)) for i in range(HOTBAR_SIZE)]
@@ -67,6 +69,18 @@ class SlotPainter:
         if stack.amount > 1:
             number = self._font.render(str(stack.amount), True, "white", "black")
             screen.blit(number, number.get_rect(bottomright=(rect.right - 2, rect.bottom - 2)))
+        self._draw_wear(screen, rect, stack)
+
+    def _draw_wear(self, screen: pygame.Surface, rect: pygame.Rect, stack: ItemStack) -> None:
+        # A small bar under a used tool, green fading to red
+        full = max_durability(stack.item_id)
+        if full is None or stack.durability >= full:
+            return  # not a tool, or not used yet
+        share = stack.durability / full
+        back = pygame.Rect(rect.x + 5, rect.bottom - 8, rect.width - 10, 4)
+        color = (int(255 * (1 - share)), int(220 * share), 40)
+        screen.fill((20, 20, 20), back)
+        screen.fill(color, (back.x, back.y, max(1, int(back.width * share)), back.height))
 
     def draw_slot(self, screen: pygame.Surface, rect: pygame.Rect, stack: ItemStack | None, selected: bool) -> None:
         screen.blit(pygame.transform.scale(self._back, rect.size), rect)

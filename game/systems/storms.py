@@ -84,3 +84,13 @@ class Storm:
         self._x = (self._x + self._vx * dt) % world_w
         self._y = (self._y + self._vy * dt) % world_h
         self._life -= dt
+
+    def get_state(self) -> list:
+        return [self._kind, self._level, self._x, self._y, self._vx, self._vy, self._life, self._land_time]
+
+    @classmethod
+    def from_state(cls, state: list) -> "Storm":
+        kind, level, x, y, vx, vy, life, land_time = state
+        storm = cls(kind, x, y, 0.0, level)
+        storm._vx, storm._vy, storm._life, storm._land_time = vx, vy, life, land_time
+        return storm
