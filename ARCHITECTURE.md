@@ -37,6 +37,7 @@ tools/                   fingerprint.py, dump_values.py
     resources.py         Harvest rules and drops
     growth.py            Regional vegetation recovery
     overview.py          Minimap image data
+    water.py             Water kind and depth
   entities/
     animal.py            One animal: needs, decisions, movement
     animal_manager.py    Spawning, streaming, hunting, breeding, drawing

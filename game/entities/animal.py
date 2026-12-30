@@ -13,8 +13,8 @@ from game.systems.weather_system import shortest
 from typing import Callable
 from game.core import survival_settings as rules
 from game.config.simulation import SIM
+from game.content.terrain import WATER_NAMES as WATER
 
-WATER = ("water", "deep water", "lake", "river")
 RADIUS = 8  # collision size in pixels
 THINK_EVERY = SIM.animals.think_every  # seconds between decisions
 NEARBY = tuple((dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1))  # tiles within reach

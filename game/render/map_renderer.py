@@ -30,6 +30,7 @@ class MapRenderer:
     def __init__(self, world_map: Map) -> None:
         self._map: Map = world_map
         self._tileset: TileSet = TileSet(ALL_TERRAINS, PLANTS[1:])
+        self._reach: int = self._tileset.largest_plant()  # how far off screen a plant can still show
         self._images: dict[tuple[int, int], ChunkImage] = {}
 
         # A see-through brown square, drawn over torn-up ground
@@ -189,13 +190,15 @@ class MapRenderer:
                 screen.blits([(frames[frame % len(frames)], (left + x, top + y))
                               for x, y, frames in image.animated], doreturn=False)
 
-    def tall_plants(self, view_size: tuple, camera: Camera, shake: Callable[[int, int], int]) -> list:
+    def tall_plants(self, view_size: tuple[int, int], camera: Camera, shake: Callable[[int, int], int]) -> list:
         # (foot y, image, screen rect) for plants, top first
         columns, rows = self._chunk_range(view_size, camera, margin=1)
         offset = camera.get_offset()
         ox, oy = math.floor(offset.x), math.floor(offset.y)
         frame = pygame.time.get_ticks() // FRAME_MS
         screen = pygame.Rect((0, 0), view_size)
+        reach = self._reach
+        right, bottom = view_size[0] + reach, view_size[1] + reach
         found: list = []
         for cy in rows:
             for cx in columns:
@@ -205,14 +208,19 @@ class MapRenderer:
                 if chunk is None or image is None:
                     continue
                 self._apply_burns(chunk, image)
+                left, top = cx * CHUNK_PX - ox, cy * CHUNK_PX - oy
+                if left > right or top > bottom or left + CHUNK_PX < -reach or top + CHUNK_PX < -reach:
+                    continue  # the whole chunk is off screen
                 for x, foot, frames in image.sprites:
+                    sx, sy = left + x, top + foot
+                    if not (-reach < sx < right and 0 < sy < bottom):
+                        continue  # cheap test before any slower work
                     tile_x = key[0] * CHUNK_SIZE + x // BLOCK_SIZE
                     tile_y = key[1] * CHUNK_SIZE + (foot - 1) // BLOCK_SIZE
-                    place = (cx * CHUNK_PX - ox + x + shake(tile_x, tile_y), cy * CHUNK_PX - oy + foot)
                     picture = frames[frame % len(frames)]
-                    rect = picture.get_rect(midbottom=place)
+                    rect = picture.get_rect(midbottom=(sx + shake(tile_x, tile_y), sy))
                     if rect.colliderect(screen):
-                        found.append((place[1], picture, rect))
+                        found.append((sy, picture, rect))
         return sorted(found, key=lambda item: item[0])
 
     def draw_waves(self, screen: pygame.Surface, camera: Camera, strength: float) -> None:

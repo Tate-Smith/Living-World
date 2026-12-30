@@ -3,12 +3,14 @@
 import pygame
 
 class Chunk:
-    def __init__(self, x0: int, y0: int, tiles: list, heights: list, plants: list) -> None:
+    def __init__(self, x0: int, y0: int, tiles: list, heights: list, plants: list, water_kinds: list, depths: list) -> None:
         self._x0: int = x0  # world position of the top-left tile
         self._y0: int = y0
         self._tiles: list = tiles
         self._heights: list = heights  # has one extra tile on every side
         self._plants: list = plants    # plant ids
+        self._water_kinds: list = water_kinds
+        self._depths: list = depths    # water depth in meters
         self._loaded_at: int = pygame.time.get_ticks()
         # Notes for whoever draws this chunk
         self._redraw: int = 0       # 0 = no change, 1 = redraw soon, 2 = redraw now
@@ -16,6 +18,12 @@ class Chunk:
 
     def get_origin(self) -> tuple[int, int]:
         return self._x0, self._y0
+
+    def get_water_kinds(self) -> list:
+        return self._water_kinds
+
+    def get_depths(self) -> list:
+        return self._depths
 
     def get_tiles(self) -> list:
         return self._tiles

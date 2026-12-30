@@ -11,6 +11,7 @@ class WeatherView:
     def __init__(self):
         # Each drop is [x, y, speed], with x and y as fractions of the screen
         self._drops = [[random.random(), random.random(), random.uniform(0.7, 1.3)] for _ in range(700)]
+        self._wash: pygame.Surface | None = None  # reused full-screen color layer
 
     def _to_screen(self, screen: pygame.Surface, camera: Camera, x: float, y: float):
         # Tile position -> screen position, taking the nearest wrapped copy
@@ -28,7 +29,7 @@ class WeatherView:
         darkness = weather.get_darkness()
         if darkness > 0.01:
             value = int(255 * (1 - darkness))
-            screen.fill((value, value, value), special_flags=pygame.BLEND_RGB_MULT)
+            self._blend(screen, (value, value, value), pygame.BLEND_RGB_MULT)
         if weather.get_kind() != "clear":
             self._precipitation(screen, weather, dt)
 
@@ -39,7 +40,7 @@ class WeatherView:
             points = [(end_x + random.uniform(-18, 18), end_y * i / 8) for i in range(8)]
             pygame.draw.lines(screen, (255, 255, 210), False, points + [(end_x, end_y)], 3)
             if age < 0.08:  # a brief, mild flash
-                screen.fill((55, 55, 65), special_flags=pygame.BLEND_RGB_ADD)
+                self._blend(screen, (55, 55, 65), pygame.BLEND_RGB_ADD)
 
     def _precipitation(self, screen: pygame.Surface, weather: WeatherSystem, dt: float):
         w, h = screen.get_size()
@@ -80,11 +81,11 @@ class WeatherView:
         w, h = screen.get_size()
         if kind == "sandstorm":
             fade = [int(255 - amount * k) for k in (60, 100, 160)]
-            screen.fill(fade, special_flags=pygame.BLEND_RGB_MULT)
+            self._blend(screen, fade, pygame.BLEND_RGB_MULT)
             glow, color = (70, 48, 15), (215, 175, 110)
         else:
             glow, color = (80, 85, 95), (245, 248, 255)
-        screen.fill([int(c * amount) for c in glow], special_flags=pygame.BLEND_RGB_ADD)
+        self._blend(screen, [int(c * amount) for c in glow], pygame.BLEND_RGB_ADD)
 
         if kind != "sandstorm":
             return  # a blizzard's snow is already drawn as precipitation
@@ -94,6 +95,13 @@ class WeatherView:
             drop[1] = (drop[1] + 40 * drop[2] * dt / h) % 1
             x, y = drop[0] * w, drop[1] * h
             pygame.draw.line(screen, color, (x, y), (x - wx * 0.02, y - 1), 2)
+
+    def _blend(self, screen: pygame.Surface, color: tuple[int, ...] | list[int], mode: int) -> None:
+        # Blitting a solid layer is much faster than fill() with a blend mode
+        if self._wash is None or self._wash.get_size() != screen.get_size():
+            self._wash = pygame.Surface(screen.get_size()).convert()
+        self._wash.fill(color)
+        screen.blit(self._wash, (0, 0), special_flags=mode)
 
     def draw_fires(self, screen: pygame.Surface, camera: Camera, fires: list):
         now = pygame.time.get_ticks() / 90

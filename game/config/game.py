@@ -85,6 +85,18 @@ class ItemConfig:
     campfire_light_tiles: float = 5.0
 
 @dataclass(frozen=True)
+class DebugConfig:
+    profile_frames: int = 300   # frames recorded when you press P
+    refresh_seconds: float = 0.25   # how often the debug text updates
+
+@dataclass(frozen=True)
+class WaterPlayConfig:
+    shallow_depth: float = 5.0   # m, deeper than this and you swim
+    wade_speed: float = 0.65     # movement multiplier
+    swim_speed: float = 0.45
+    flood_speed: float = 0.6     # applied on flooded ground
+
+@dataclass(frozen=True)
 class GameConfig:
     window: WindowConfig = WindowConfig()
     world_size: WorldSizeConfig = WorldSizeConfig()
@@ -94,6 +106,8 @@ class GameConfig:
     stamina: StaminaConfig = StaminaConfig()
     damage: DamageConfig = DamageConfig()
     items: ItemConfig = ItemConfig()
+    water: WaterPlayConfig = WaterPlayConfig()
+    debug: DebugConfig = DebugConfig()
 
 def validate(config: GameConfig) -> None:
     require_no_negatives(config)
@@ -101,6 +115,9 @@ def validate(config: GameConfig) -> None:
             ("player.speed", config.player.speed), ("health.maximum", config.health.maximum),
             ("hunger.maximum", config.hunger.maximum), ("hunger.empty_seconds", config.hunger.empty_seconds),
             ("stamina.maximum", config.stamina.maximum), ("items.dig_hits", config.items.dig_hits),
+            ("debug.profile_frames", config.debug.profile_frames),
+            ("water.shallow_depth", config.water.shallow_depth), ("water.wade_speed", config.water.wade_speed),
+            ("water.swim_speed", config.water.swim_speed), ("water.flood_speed", config.water.flood_speed),
             ("items.chest_break_hits", config.items.chest_break_hits)):
         require(value > 0, f"{name} must be above 0")
     require_range("health.regen_hunger_share", config.health.regen_hunger_share, 0, 1)

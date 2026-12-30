@@ -19,6 +19,8 @@ from game.world.growth import RegionalGrowth
 from game.render.map_renderer import MapRenderer
 from typing import Callable
 from game.world.placed import PlacedObjects
+from game.config.game import GAME
+from game.world.water import WaterInfo
 
 class World:
     def __init__(self, seed=42):
@@ -79,12 +81,19 @@ class World:
         ys : range = range(int(pos.y - r) // BLOCK_SIZE, int(pos.y + r - 1) // BLOCK_SIZE + 1)
         return max(self._map.get_height(x, y) for y in ys for x in xs)
 
-    def speed_at(self, pos : pygame.Vector2):
-        # Movement speed modifier here, based on terrain and flooding
-        tile : Terrain = self._map.get_tile(int(pos.x) // BLOCK_SIZE, int(pos.y) // BLOCK_SIZE)
-        if self._map.is_flooded(int(pos.x) // BLOCK_SIZE, int(pos.y) // BLOCK_SIZE):
-            return tile.get_speed() * 0.6  # wading
-        return tile.get_speed()
+    def get_water(self, x: int, y: int) -> WaterInfo | None:
+        return self._map.get_water(x, y)
+
+    def speed_at(self, pos: pygame.Vector2) -> float:
+        # Movement multiplier from terrain, water depth and flooding
+        x, y = int(pos.x) // BLOCK_SIZE, int(pos.y) // BLOCK_SIZE
+        water = self._map.get_water(x, y)
+        if water and not water.frozen:
+            return GAME.water.swim_speed if water.is_deep() else GAME.water.wade_speed
+        speed = self._map.get_tile(x, y).get_speed()
+        if self._map.is_flooded(x, y):
+            return speed * GAME.water.flood_speed
+        return speed
 
     def collides(self, pos : pygame.Vector2, r : int = 10):
         # True if a circle of radius r at pos touches solid terrain or a tree
@@ -224,6 +233,12 @@ class World:
 
         biome, moisture, fertility = biome_info(tile_x, tile_y, WORLD_WIDTH, WORLD_HEIGHT, self._seed)
 
+        water = self._map.get_water(tile_x, tile_y)
+        water_text = "Water: none"
+        if water:
+            state = "frozen" if water.frozen else "swimming" if water.is_deep() else "wading"
+            water_text = f"Water: {water.name()}, {water.depth:.1f} m, {state}"
+
         return [
             f"Chunk: {chunk_x}, {chunk_y}",
             f"Chunks loaded: {loaded} ({drawn} drawn)",
@@ -234,4 +249,5 @@ class World:
             f"Rock: {rock}, ore: {ore}",
             f"Season: {season:.2f}, temp: {temp:.1f} C, rain: {rain:.0f} mm/yr",
             f"Biome: {biome}, moisture: {moisture:.0%}, fertility: {fertility:.0%}",
+            water_text,
         ]

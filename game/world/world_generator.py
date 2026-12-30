@@ -12,6 +12,7 @@ from game.content.biomes import classify, BIOMES, BIOME_NAMES
 from game.content.terrain import DEEP_WATER, WATER, SAND, GRASS, HIGHLAND, VOLCANIC, LAVA, LAKE, RIVER, ICE
 from game.world.minerals import place_minerals
 from game.config.world import active
+from game.world.water import water_layers
 
 # The ground for each biome, in the same order as BIOME_NAMES
 BIOME_GROUND = [b.get_ground() for b in BIOMES]
@@ -59,6 +60,7 @@ def generate(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: i
     ids = np.where(lake, ALL_TERRAINS.index(LAKE), ids)
     surface = np.where(lake, level, elev)
 
+    kinds, depths = water_layers(ids, elev, level, ALL_TERRAINS)  # before freezing
     water = np.isin(ids, [ALL_TERRAINS.index(t) for t in (DEEP_WATER, WATER, LAKE, RIVER)])
     cold = temperature(*where, surface) < active().water.freezing
     ids = np.where(water & cold, ALL_TERRAINS.index(ICE), ids)
@@ -66,7 +68,7 @@ def generate(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: i
     ids, plants = apply_biomes(ids, elev, *where)
     plants = place_minerals(*where, ids, plants, ALL_TERRAINS)
     heights = (np.maximum(surface, 0) // active().elevation.level_meters).astype(int)
-    return ids, heights, plants
+    return ids, heights, plants, kinds, depths
 
 def biome_info(x: int, y: int, world_w: int, world_h: int, seed: int):
     # (biome name, moisture, fertility) for one tile, for the debug overlay

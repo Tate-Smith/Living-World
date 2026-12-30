@@ -71,6 +71,10 @@ class TileSet:
         image.set_colorkey(KEY_COLOR)
         return image
 
+    def largest_plant(self) -> int:
+        # Longest side of any plant picture, in pixels
+        return max(max(frame.get_size()) for variants in self._plants.values() for frames in variants for frame in frames)
+
     def tile(self, name: str, choice: int, height: int):
         # Shaded frames for one variant of a terrain. choice picks the variant.
         variants = self._tiles[name]

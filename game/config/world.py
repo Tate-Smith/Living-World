@@ -37,6 +37,7 @@ class WaterConfig:
     river_max_half_width: float = 8.0  # tiles (0.5-16)
     ocean_min_cells: int = 2000        # smaller below-sea areas are inland pits
     lake_min_cells: int = 8            # smaller lakes are skipped
+    river_depth: float = 2.0           # m
 
 @dataclass(frozen=True)
 class GeologyConfig:
@@ -104,6 +105,8 @@ def validate(config: WorldConfig) -> None:
         require_range("soil.rock_fertility", value, 0, 1)
     for field in fields(m):
         require_range(f"minerals.{field.name}", getattr(m, field.name), 0, 1)
+
+    require(w.river_depth > 0, "water.river_depth must be above 0")
 
 DEFAULTS: WorldConfig = WorldConfig()
 validate(DEFAULTS)  # a typo above stops the game at startup

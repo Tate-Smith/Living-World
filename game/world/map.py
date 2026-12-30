@@ -5,13 +5,13 @@ import random
 from typing import Callable
 import numpy as np
 from game.core.settings import CHUNK_SIZE
-from game.content.terrain import Terrain
 from game.world.chunk import Chunk
 from game.world.world_generator import generate, ALL_TERRAINS as TERRAINS
 from game.world.plants import PLANTS, TUFT, SHRUB, FLOWER, LOOSE_ROCK
 from game.config.simulation import SIM
+from game.content.terrain import Terrain, WATER_NAMES, FRESH_WATER_NAMES
+from game.world.water import WaterInfo, NO_WATER
 
-WATER_NAMES = ("water", "deep water", "lake", "river")
 # How long damage lasts, in "growth seconds" (damp, warm weather counts faster)
 _r = SIM.recovery
 SCAR_HEALS, BURN_HEALS, PLANT_REGROWS = _r.scar_heals, _r.burn_heals, _r.plant_regrows
@@ -62,6 +62,17 @@ class Map:
         chunk = self.get_chunk(x // CHUNK_SIZE, y // CHUNK_SIZE)
         return PLANTS[chunk.get_plants()[y % CHUNK_SIZE][x % CHUNK_SIZE]]
 
+    def get_water(self, x: int, y: int) -> WaterInfo | None:
+        # None on dry land
+        x, y = x % self._width, y % self._height
+        chunk = self.get_chunk(x // CHUNK_SIZE, y // CHUNK_SIZE)
+        lx, ly = x % CHUNK_SIZE, y % CHUNK_SIZE
+        kind, tile = chunk.get_water_kinds()[ly][lx], chunk.get_tiles()[ly][lx]
+        frozen = tile.get_name() == "ice"
+        if kind == NO_WATER or not (tile.is_water() or frozen):
+            return None  # dry, or the tile was changed during play
+        return WaterInfo(kind, chunk.get_depths()[ly][lx], frozen)
+
     def set(self, x: int, y: int, terrain: Terrain) -> None:
         # Saved in _edits so the change survives unloading
         x, y = x % self._width, y % self._height
@@ -107,7 +118,7 @@ class Map:
 
         # Every tile in the chunk, plus one extra on each side for ledge edges
         xs, ys = np.meshgrid(np.arange(x0 - 1, x0 + CHUNK_SIZE + 1), np.arange(y0 - 1, y0 + CHUNK_SIZE + 1))
-        ids, heights, plants = generate(xs, ys, self._width, self._height, self._seed)
+        ids, heights, plants, kinds, depths = generate(xs, ys, self._width, self._height, self._seed)
 
         # Trim the border, then turn ids into Terrain objects
         tiles = [[TERRAINS[i] for i in row] for row in ids[1:-1, 1:-1].tolist()]
@@ -126,7 +137,7 @@ class Map:
                 if spot in self._cleared:
                     # +1 because plants still has its border here
                     plants[y + 1, x + 1] = 0 if spot in self._burnt else self._stage(self._cleared[spot])
-        return Chunk(x0, y0, tiles, heights.tolist(), plants[1:-1, 1:-1].tolist())
+        return Chunk(x0, y0, tiles, heights.tolist(), plants[1:-1, 1:-1].tolist(), kinds[1:-1, 1:-1].tolist(), depths[1:-1, 1:-1].tolist())
 
     # ---------- Storm damage and fire ----------
 
@@ -168,7 +179,7 @@ class Map:
         plant = PLANTS[chunk.get_plants()[ly][lx]]
         if plant and plant.is_mineral():
             return 0.0  # rock doesn't burn
-        if plant and ground not in ("water", "lake", "river"):
+        if plant and ground not in WATER_NAMES:
             return 1.0
         return 0.5 if ground in FUEL_GROUND else 0.0
 
@@ -210,7 +221,7 @@ class Map:
                 if near is None:
                     continue
                 nx, ny = wx % CHUNK_SIZE, wy % CHUNK_SIZE
-                if (near.get_tiles()[ny][nx].get_name() in ("river", "lake") and near.get_heights()[ny + 1][nx + 1] == height):
+                if (near.get_tiles()[ny][nx].get_name() in FRESH_WATER_NAMES and near.get_heights()[ny + 1][nx + 1] == height):
                     return True
         return False
 

@@ -3,7 +3,6 @@
 This file is a concise snapshot of what is present in the repository. Update it when meaningful systems are added, removed, or substantially changed. Do not turn it into a chronological development diary.
 
 ## Current foundation
-
 - Python/Pygame application with a title screen, game states, camera, player controller, and rendering pipeline.
 - Finite procedural world with wraparound coordinates.
 - Chunk-based world loading and rendering.
@@ -12,8 +11,8 @@ This file is a concise snapshot of what is present in the repository. Update it 
 - Minimap and debug information.
 
 ## Implemented gameplay systems
-
 Phase 1 (core player gameplay) is complete.
+Phase 2 Is complete
 
 ### Player and interaction
 - Movement, sprinting, and interaction targeting.
@@ -44,6 +43,7 @@ Phase 1 (core player gameplay) is complete.
 - Weather, lightning, and moving storms (tornado, hurricane, blizzard, sandstorm).
 - Snow, wetness, flooding, vegetation recovery, and wildfire.
 - Day/night and seasons.
+- Water has kind, depth and frozen state, with wading and swimming.
 
 ### Persistence
 - One save file per world in `saves/worlds/`; settings in `saves/settings.json`.
@@ -51,8 +51,7 @@ Phase 1 (core player gameplay) is complete.
 - Autosave and manual save. Damaged saves are reported and left untouched.
 
 ## Known issues and testing gaps
-
-- Frame rate drops, especially in fullscreen.
+- Chunk generation causes brief slow frames while walking.
 - Narrow windows: the crafting panel can cover inventory slots.
 - Storms are checked by script only, not play-tested.
 

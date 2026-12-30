@@ -25,9 +25,8 @@ def fingerprint(seed: int) -> str:
     digest = hashlib.sha256()
     for cx, cy in chunk_list(seed):
         x0, y0 = cx * CHUNK_SIZE, cy * CHUNK_SIZE
-        xs, ys = np.meshgrid(np.arange(x0 - 1, x0 + CHUNK_SIZE + 1),
-                             np.arange(y0 - 1, y0 + CHUNK_SIZE + 1))
-        for layer in generate(xs, ys, WORLD_WIDTH, WORLD_HEIGHT, seed):
+        xs, ys = np.meshgrid(np.arange(x0 - 1, x0 + CHUNK_SIZE + 1), np.arange(y0 - 1, y0 + CHUNK_SIZE + 1))
+        for layer in generate(xs, ys, WORLD_WIDTH, WORLD_HEIGHT, seed)[:3]:
             digest.update(np.asarray(layer, dtype=np.int64).tobytes())
     digest.update(overview(WORLD_WIDTH, WORLD_HEIGHT, seed, 128).tobytes())
     return digest.hexdigest()[:16]

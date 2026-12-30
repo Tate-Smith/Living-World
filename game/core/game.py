@@ -47,6 +47,7 @@ from game.config.world import use_world_config, world_config_state
 from game.world.reset import clear_generation_caches
 from game.config.game import GAME
 from game.config.simulation import SIM
+from game.core.profiler import FrameProfiler
 
 YEAR_SECONDS = SIM.time.year_seconds
 AUTOSAVE_SECONDS = GAME.player.autosave_seconds
@@ -98,8 +99,7 @@ class Game:
 
         # Items, harvesting and animals
         # Check that everything that can drop or be crafted is a registered item
-        require_items(harvest_item_ids() + recipe_item_ids() + ["sand"]
-                      + [resource for species in SPECIES for resource, _ in loot(species)])
+        require_items(harvest_item_ids() + recipe_item_ids() + ["sand"] + [resource for species in SPECIES for resource, _ in loot(species)])
         self._drops: DroppedItems = DroppedItems()
         self._inventory: Inventory = Inventory()
         self._painter: SlotPainter = SlotPainter()
@@ -118,8 +118,7 @@ class Game:
         self._chest_screen: ChestScreen = ChestScreen(self._inventory, self._painter)
         self._furniture.on_open = self._open_chest
         self._placed_view: PlacedView = PlacedView()
-        self._interaction: InteractionSystem = InteractionSystem(
-            [Scavenger(self._animals, self._inventory, self._drops), self._harvester,
+        self._interaction: InteractionSystem = InteractionSystem([Scavenger(self._animals, self._inventory, self._drops), self._harvester,
              self._digger, self._furniture])
         self._interaction_view: InteractionView = InteractionView()
 
@@ -132,6 +131,9 @@ class Game:
         # Debug menu
         self._show_chunks: bool = False
         self._frame_times: deque = deque(maxlen=120)  # last 120 frames, about 2 seconds
+        self._profiler: FrameProfiler = FrameProfiler(GAME.debug.profile_frames)
+        self._debug_lines: list[str] = []
+        self._debug_due: int = 0  # ticks (ms) when the text is next rebuilt
 
         # Saving and menus
         self._autosave_timer: float = AUTOSAVE_SECONDS
@@ -201,12 +203,16 @@ class Game:
         dt: float = 0.0  # seconds since the last frame
 
         while self._running:
+            self._profiler.begin_frame()
             self.handle_events()
             if self._state is GameState.PLAYING:
                 self.update(dt)
             else:
                 self._dt = 0.0  # freezes rain and snow too
             self.draw()
+            done = self._profiler.end_frame(self._screen.get_size())
+            if done:
+                self._say(done)
             # Keep ticking while frozen, so dt doesn't pile up
             dt = min(self._clock.tick(FPS) / 1000, MAX_DT)
         self._save_game()  # save on the way out
@@ -328,6 +334,9 @@ class Game:
                 self._close_inventory()  # E closes what it opened
             else:
                 self._interact()
+        elif key == pygame.K_p:
+            self._profiler.start()
+            self._say("Profiling...")
         elif pygame.K_1 <= key <= pygame.K_9:
             self._inventory.select(key - pygame.K_1)
         elif key == pygame.K_q:
@@ -579,17 +588,20 @@ class Game:
         if not self._show_chunks:
             return
         self._world.draw_debug(self._screen, self._camera)
-        lines: list = [
-            f"FPS: {self._clock.get_fps():.0f}",
-            f"Frame time: {self._clock.get_rawtime()} ms",
-            f"Slowest recent: {max(self._frame_times)} ms",
-            self._weather.describe(),
-            self._environment.describe(),
-            self._animals.describe(),
-            self._world.describe_water(self._player.get_position()),
-        ] + self._world.debug_info(self._player.get_position(), self._season)
+        now = pygame.time.get_ticks()
+        if now >= self._debug_due:  # some of these lookups are slow
+            self._debug_due = now + int(GAME.debug.refresh_seconds * 1000)
+            self._debug_lines = [
+                f"FPS: {self._clock.get_fps():.0f}",
+                f"Frame time: {self._clock.get_rawtime()} ms",
+                f"Slowest recent: {max(self._frame_times)} ms",
+                self._weather.describe(),
+                self._environment.describe(),
+                self._animals.describe(),
+                self._world.describe_water(self._player.get_position()),
+            ] + self._world.debug_info(self._player.get_position(), self._season)
 
         # Stack the lines under your X/Y text
-        for i, line in enumerate(lines):
+        for i, line in enumerate(self._debug_lines):
             image = self._font.render(line, True, "white", "black")
             self._screen.blit(image, (10, 36 + i * 22))
