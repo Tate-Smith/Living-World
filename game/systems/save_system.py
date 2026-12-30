@@ -1,51 +1,46 @@
-# Reads and writes the save file. It only handles the file: each system
+# Reads and writes one world's save file. It only handles the file: each system
 # decides for itself what it needs to remember.
 
 import json
 import os
-import time
 
 VERSION = 1  # raise this if the save layout changes
 
+class SaveError(Exception):
+    pass
+
+def read_save(path: str) -> dict:
+    # Never changes the file, so a damaged save can still be repaired
+    try:
+        with open(path) as file:
+            data = json.load(file)
+        if data["version"] != VERSION:
+            raise SaveError("it's from a different version of the game")
+        int(data["seed"])
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise SaveError(f"the file is damaged ({type(error).__name__})") from error
+    return data
+
+def write_save(path: str, data: dict) -> None:
+    folder = os.path.dirname(path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    # Write a temporary file first, then swap it in. A crash halfway
+    # through leaves your old save untouched.
+    temporary = path + ".tmp"
+    with open(temporary, "w") as file:
+        # .item() turns NumPy numbers into normal ones
+        json.dump(dict(data, version=VERSION), file, default=lambda value: value.item())
+    os.replace(temporary, path)
+
 class SaveSystem:
-    def __init__(self, path: str, seed: int):
-        self._path = path
-        self._seed = seed
+    def __init__(self, path: str, name: str, seed: int) -> None:
+        self._path: str = path
+        self._name: str = name
+        self._seed: int = seed
 
-    def exists(self) -> bool:
-        return os.path.exists(self._path)
+    def save(self, data: dict) -> None:
+        write_save(self._path, dict(data, name=self._name, seed=self._seed))
 
-    def archive(self) -> None:
-        # Renames the save, so a new world starts fresh and the old one is kept
-        if self.exists():
-            os.replace(self._path, f"{self._path}.{time.strftime('%Y%m%d-%H%M%S')}.bak")
-
-    def save(self, data: dict):
-        folder = os.path.dirname(self._path)
-        if folder:
-            os.makedirs(folder, exist_ok=True)
-        data = dict(data, version=VERSION, seed=self._seed)
-        # Write a temporary file first, then swap it in. A crash halfway
-        # through leaves your old save untouched.
-        temporary = self._path + ".tmp"
-        with open(temporary, "w") as file:
-            # .item() turns NumPy numbers into normal ones
-            json.dump(data, file, default=lambda value: value.item())
-        os.replace(temporary, self._path)
-
-    def load(self):
-        # The saved data, or None if there's nothing usable
-        if not os.path.exists(self._path):
-            return None
-        try:
-            with open(self._path) as file:
-                data = json.load(file)
-            if data["version"] == VERSION and data["seed"] == self._seed:
-                return data
-            reason = "it's from a different version or seed"
-        except (OSError, ValueError, KeyError) as error:
-            reason = str(error)
-        # Keep the bad file, so the next save doesn't destroy it
-        os.replace(self._path, self._path + ".bak")
-        print(f"Save not loaded ({reason}). Moved to {self._path}.bak")
-        return None
+    def load(self) -> dict:
+        return read_save(self._path)

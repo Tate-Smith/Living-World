@@ -4,7 +4,7 @@
 import random
 import pygame
 from game.core.settings import BLOCK_SIZE, CHUNK_SIZE, WORLD_WIDTH, WORLD_HEIGHT, SPAWN_RADIUS
-from game.world.map import Map
+from game.world.map import Map, WATER_NAMES
 from game.world.terrain import Terrain, GRASS
 from game.core.camera import Camera
 from game.world.geology import geology_at
@@ -39,20 +39,31 @@ class World:
         # Returns the size of the world in pixels
         return pygame.Vector2(WORLD_WIDTH * BLOCK_SIZE, WORLD_HEIGHT * BLOCK_SIZE)
 
-    def find_spawn(self):
-        # Picks random tiles until one is on open grassland, so you never
-        # start in water, in lava or on a mountaintop.
+    def find_spawn(self, grassland_only: bool = False) -> pygame.Vector2:
+        # Picks random tiles until one is dry, open land in any biome.
         # Seeded, so the same world always gives the same spawn point.
+        # grassland_only keeps the respawn point of worlds made before this.
         rng = random.Random(self._seed)
+        ocean = water_map(WORLD_WIDTH, WORLD_HEIGHT, self._seed)["ocean"]
+        rows, columns = ocean.shape
+        wet = WATER_NAMES + ("lava", "ice")
         for _ in range(10000):
             x, y = rng.randrange(WORLD_WIDTH), rng.randrange(WORLD_HEIGHT)
-
+            # Skipping open sea first avoids building chunks for nothing
+            if not grassland_only and ocean[y * rows // WORLD_HEIGHT, x * columns // WORLD_WIDTH]:
+                continue
             # Check the tile and four tiles 8 away, to avoid tiny sandbars
             spots = [(x, y), (x - 8, y), (x + 8, y), (x, y - 8), (x, y + 8)]
+            tiles = [self._map.get_tile(tx, ty) for tx, ty in spots]
+            if grassland_only:
+                suitable = all(t is GRASS for t in tiles)
+            else:
+                suitable = all(t.get_name() not in wet for t in tiles)
             pos = pygame.Vector2(x + 0.5, y + 0.5) * BLOCK_SIZE
-            if (all(self._map.get_tile(tx, ty) is GRASS for tx, ty in spots) and not self.collides(pos, r=16)):
+            if suitable and not self.collides(pos, r=16):
                 return pos  # tile center
-        raise RuntimeError("No grassland found to spawn on")
+        # Practically never happens, but don't crash over it
+        return pygame.Vector2(WORLD_WIDTH, WORLD_HEIGHT) * BLOCK_SIZE / 2
 
     def can_move(self, old_pos : pygame.Vector2, new_pos : pygame.Vector2, r : int):
         # A tree can regrow on top of you, so always let you walk out of one

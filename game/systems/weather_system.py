@@ -144,6 +144,26 @@ class WeatherSystem:
         gust = math.sin(self._time * 0.3) + math.sin(self._time * 0.11)
         self._wind = ((2 * share - 1) * (5 + gust), gust * 0.5)
 
+    def get_state(self) -> dict:
+        return {"time": self._time, "temperature": self._temperature, "target": self._target,
+                "intensity": self._intensity, "wind": list(self._wind), "haze": self._haze,
+                "haze_kind": self._haze_kind, "next_storm": self._next_storm,
+                "tries": self._tries, "next_level": self._next_level,
+                "storms": [storm.get_state() for storm in self._storms]}
+
+    def load_state(self, state: dict) -> None:
+        self._time = state["time"]
+        self._temperature = state["temperature"]
+        self._target = state["target"]
+        self._intensity = state["intensity"]
+        self._wind = tuple(state["wind"])
+        self._haze = state["haze"]
+        self._haze_kind = state["haze_kind"]
+        self._next_storm = state["next_storm"]
+        self._tries = state["tries"]
+        self._next_level = state["next_level"]
+        self._storms = [Storm.from_state(saved) for saved in state["storms"]]
+
     def _inside(self, storm: Storm, x: float, y: float):
         # (dx, dy from the storm's center, distance as a fraction of its radius)
         sx, sy = storm.get_position()

@@ -1,7 +1,9 @@
 import random
 from collections import deque
 import pygame
-from game.core.settings import DISPLAY_WIDTH, DISPLAY_HEIGHT, FPS, GAME_TITLE, BLOCK_SIZE, WORLD_HEIGHT, WORLD_WIDTH, SEED, MAX_DT
+from game.core.settings import FPS, BLOCK_SIZE, WORLD_HEIGHT, WORLD_WIDTH, MAX_DT
+from game.core.display import apply_fullscreen
+from game.systems.world_library import WorldInfo
 from game.core import survival_settings as rules
 from game.core.game_settings import GameSettings
 from game.core.camera import Camera
@@ -43,25 +45,29 @@ from game.ui.chest_screen import ChestScreen
 from game.ui.menus import Menus, GameState
 
 YEAR_SECONDS = 120000  # one game year in real seconds (about 33 hours)
-SAVE_PATH = "saves/world.json"  # New World backs this up
 AUTOSAVE_SECONDS = 60
 SWING_TIME = 0.35  # seconds between hits
 MESSAGE_SECONDS = 3.0  # how long a message stays on screen
 
 class Game:
     # Owns all the objects and connects them
-    def __init__(self, start_playing: bool = False, world_options: dict | None = None) -> None:
-        # pygame setup
-        pygame.init()
-        pygame.display.set_caption(GAME_TITLE)
-        self._screen: pygame.Surface = pygame.display.set_mode((DISPLAY_WIDTH, DISPLAY_HEIGHT), pygame.RESIZABLE)
+    def __init__(self, screen: pygame.Surface, settings: GameSettings, info: WorldInfo) -> None:
+        self._screen: pygame.Surface = screen
+        self._settings: GameSettings = settings
         self._clock: pygame.time.Clock = pygame.time.Clock()  # controls the frame rate
         self._running: bool = True
-        self._fullscreen: bool = False
+        self._result: str = "quit"  # what run() returns
+
+        # The save file holds this world's seed, so it's read first
+        self._saves: SaveSystem = SaveSystem(info.path, info.name, info.seed)
+        data: dict = self._saves.load()
 
         # The world and the player
-        self._world: World = World(seed=SEED)
-        spawn: pygame.Vector2 = self._world.find_spawn()
+        self._world: World = World(seed=info.seed)
+        if "spawn" in data:
+            spawn = pygame.Vector2(data["spawn"])
+        else:  # a world with a player but no spawn is from before spawns were saved
+            spawn = self._world.find_spawn(grassland_only="player" in data)
         self._spawn: pygame.Vector2 = pygame.Vector2(spawn)  # where you respawn
         self._player: Player = Player(spawn.x, spawn.y)
         self._player.update()  # match the rect to the starting position
@@ -70,12 +76,12 @@ class Game:
         self._camera.snap_to(self._player.get_position())  # start centered on the player
         self._font: pygame.font.Font = pygame.font.Font(None, 28)
         # Choices made on the New World screen. Saved with the world.
-        self._world_options: dict = dict(world_options or {})
+        self._world_options: dict = {}
 
         # Weather and the environment
         self._season: float = 0.0  # 0 to 1, one full year
         self._minimap: Minimap = Minimap(self._world.overview())
-        self._weather: WeatherSystem = WeatherSystem(WORLD_WIDTH, WORLD_HEIGHT, SEED)
+        self._weather: WeatherSystem = WeatherSystem(WORLD_WIDTH, WORLD_HEIGHT, info.seed)
         self._weather_view: WeatherView = WeatherView()
         self._dt: float = 0.0
         self._damage_timer: float = 0.0
@@ -98,14 +104,15 @@ class Game:
         self._queued: bool = False  # a press waiting for the swing to finish
         self._message: str = ""     # what the last action did
         self._message_left: float = 0.0
-        self._animals: AnimalManager = AnimalManager(SEED)
+        self._animals: AnimalManager = AnimalManager(info.seed)
         self._harvester: Harvester = Harvester(self._inventory, self._world, self._drops, self._effects)
         self._digger: Digger = Digger(self._inventory, self._world, self._drops)
         self._furniture: Furniture = Furniture(self._inventory, self._world, self._drops)
         self._chest_screen: ChestScreen = ChestScreen(self._inventory, self._painter)
         self._furniture.on_open = self._open_chest
         self._placed_view: PlacedView = PlacedView()
-        self._interaction: InteractionSystem = InteractionSystem([Scavenger(self._animals, self._inventory, self._drops), self._harvester,
+        self._interaction: InteractionSystem = InteractionSystem(
+            [Scavenger(self._animals, self._inventory, self._drops), self._harvester,
              self._digger, self._furniture])
         self._interaction_view: InteractionView = InteractionView()
 
@@ -119,15 +126,13 @@ class Game:
         self._show_chunks: bool = False
         self._frame_times: deque = deque(maxlen=120)  # last 120 frames, about 2 seconds
 
-        # Saving, settings and menus
-        self._saves: SaveSystem = SaveSystem(SAVE_PATH, SEED)
+        # Saving and menus
         self._autosave_timer: float = AUTOSAVE_SECONDS
-        self._new_world: bool = False
-        self._load_game()  # must come after every system exists
-        self._settings: GameSettings = GameSettings()
-        self._menus: Menus = Menus(self._settings, self._saves.exists())
-        self._state: GameState = GameState.PLAYING if start_playing else GameState.MAIN_MENU
+        self._load_game(data)  # must come after every system exists
+        self._menus: Menus = Menus(self._settings)
+        self._state: GameState = GameState.PLAYING
         self._apply_settings()
+        self._save_game()  # a brand new world records its spawn right away
 
     # ---------- Saving ----------
 
@@ -147,13 +152,12 @@ class Game:
             "placed": self._world.get_placed().get_state(),
             "vitals": self._vitals.get_state(),
             "world_options": self._world_options,
+            "spawn": [self._spawn.x, self._spawn.y],
+            "weather": self._weather.get_state(),
+            "fires": self._fires.get_state(),
         })
 
-    def _load_game(self) -> None:
-        data = self._saves.load()
-        if data is None:
-            return  # a new game
-
+    def _load_game(self, data: dict) -> None:
         # Only load what the file has, so older saves survive new features
         self._season = data.get("season", self._season)
         self._world_options = data.get("world_options", self._world_options)
@@ -168,6 +172,8 @@ class Game:
             ("dug", self._digger.load_state),
             ("placed", self._world.get_placed().load_state),
             ("vitals", self._vitals.load_state),
+            ("weather", self._weather.load_state),
+            ("fires", self._fires.load_state),
         )
         for key, load_state in loaders:
             if key in data:
@@ -182,7 +188,7 @@ class Game:
     # ---------- Main loop and states ----------
 
     def run(self) -> str:
-        # Returns "quit", or "new_world" to have main.py start over
+        # Returns "quit" or "main_menu"
         self._running = True
         dt: float = 0.0  # seconds since the last frame
 
@@ -196,20 +202,11 @@ class Game:
             # Keep ticking while frozen, so dt doesn't pile up
             dt = min(self._clock.tick(FPS) / 1000, MAX_DT)
         self._save_game()  # save on the way out
-        if self._new_world:
-            self._saves.archive()
-            return "new_world"
-        return "quit"
-
-    def get_new_world_options(self) -> dict:
-        return self._menus.get_world_options()
+        return self._result
 
     def _apply_settings(self) -> None:
         self._minimap.set_visible(self._settings.get("minimap"))
-        if self._settings.get("fullscreen") != self._fullscreen:
-            pygame.display.toggle_fullscreen()
-            self._fullscreen = not self._fullscreen
-            self._screen = pygame.display.get_surface()
+        self._screen = apply_fullscreen(self._settings.get("fullscreen"))
 
     def _pause(self) -> None:
         self._holding = self._queued = False
@@ -217,23 +214,24 @@ class Game:
         self._menus.open("pause")
 
     def _menu_action(self, action: str | None) -> None:
-        if action in ("continue", "resume"):
+        if action == "resume":
             self._state = GameState.PLAYING
         elif action == "save":
             self._save_game()
             self._menus.notify("Game saved")
-        elif action == "main":
+        elif action in ("main", "quit"):
             self._close_inventory()
-            self._save_game()
-            self._state = GameState.MAIN_MENU
-            self._menus = Menus(self._settings, True)  # there's a save now
+            self._result = "main_menu" if action == "main" else "quit"
+            self._running = False
         elif action == "settings_changed":
             self._apply_settings()
-        elif action == "create":
-            self._new_world = True
-            self._running = False
-        elif action == "quit":
-            self._running = False
+
+    def _handle_menu_event(self, event: pygame.event.Event) -> None:
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_F11:
+            self._settings.cycle("fullscreen")
+            self._apply_settings()
+        else:
+            self._menu_action(self._menus.handle_event(event, self._screen.get_size()))
 
     # ---------- Input ----------
 
@@ -243,7 +241,7 @@ class Game:
                 self._running = False
             elif self._state is GameState.DEAD:
                 self._handle_death_event(event)
-            elif self._state in (GameState.MAIN_MENU, GameState.PAUSED):
+            elif self._state is GameState.PAUSED:
                 self._handle_menu_event(event)
             elif event.type == pygame.KEYDOWN:
                 self._handle_key(event.key)
@@ -258,15 +256,6 @@ class Game:
         elif (event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
               and self._death_screen.button(self._screen.get_size()).collidepoint(event.pos)):
             self._respawn()
-
-    def _handle_menu_event(self, event: pygame.event.Event) -> None:
-        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-            self._menu_action(self._menus.back())
-        elif event.type == pygame.KEYDOWN and event.key == pygame.K_F11:
-            self._settings.cycle("fullscreen")
-            self._apply_settings()
-        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            self._menu_action(self._menus.click(event.pos, self._screen.get_size()))
 
     def _handle_click(self, position: tuple[int, int], button: int) -> None:
         if button not in (1, 3):  # left and right only
@@ -509,16 +498,13 @@ class Game:
     def draw(self) -> None:
         # Order matters: later things appear on top
         self._draw_world()
-        if self._state is GameState.MAIN_MENU:
-            self._menus.draw(self._screen)  # no HUD behind the main menu
-        else:
-            self._draw_hud()
-            if self._state is GameState.PAUSED:
-                self._make_solid()
-                self._menus.draw(self._screen)
-            elif self._state is GameState.DEAD:
-                self._make_solid()
-                self._death_screen.draw(self._screen, self._vitals.cause)
+        self._draw_hud()
+        if self._state is GameState.PAUSED:
+            self._make_solid()
+            self._menus.draw(self._screen)
+        elif self._state is GameState.DEAD:
+            self._make_solid()
+            self._death_screen.draw(self._screen, self._vitals.cause)
         pygame.display.flip()
 
     def _draw_world(self) -> None:

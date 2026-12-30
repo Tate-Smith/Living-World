@@ -17,6 +17,13 @@ class Option:
     def next_after(self, value: object) -> object:
         return self.choices[(self.choices.index(value) + 1) % len(self.choices)]
 
+@dataclass(frozen=True)
+class TextField:
+    key: str
+    label: str
+    hint: str            # shown while the box is empty
+    max_length: int = 24
+
 def describe(value: object) -> str:
     if isinstance(value, bool):
         return "On" if value else "Off"
@@ -31,6 +38,11 @@ SETTINGS: tuple[Option, ...] = (
 )
 
 # Appear on the New World screen, and are saved with that world.
+# Text boxes on the New World screen
+WORLD_FIELDS: tuple[TextField, ...] = (
+    TextField("name", "Name", "New World"),
+    TextField("seed", "Seed", "random"),
+)
 # Example: Option("difficulty", "Difficulty", ("Easy", "Normal", "Hard"), "Normal")
 WORLD_OPTIONS: tuple[Option, ...] = ()
 

@@ -41,6 +41,19 @@ class WildfireSystem:
     def get_fires(self):
         return self._fires
 
+    def get_state(self) -> dict:
+        return {"timer": self._timer, "fires": [[*fire.get_position(), fire.get_level(),
+                           [[x, y, left] for (x, y), left in fire.get_burning().items()]] for fire in self._fires]}
+
+    def load_state(self, state: dict) -> None:
+        self._timer = state["timer"]
+        self._fires = []
+        for x, y, level, burning in state["fires"]:
+            fire = Fire(x, y, level)
+            fire.get_burning().clear()  # a new Fire starts with one tile alight
+            fire.get_burning().update({(tx, ty): left for tx, ty, left in burning})
+            self._fires.append(fire)
+
     def _snowed_on(self, x: int, y: int, weather: WeatherSystem):
         # True if this tile is inside a blizzard
         for storm in weather.get_storms():
