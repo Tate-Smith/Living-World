@@ -16,7 +16,7 @@ from game.player.interaction import InteractionSystem, Target, REACH
 from game.player.vitals import Vitals
 from game.world.world import World
 from game.world.placed import PlacedObject
-from game.world.resources import harvest_item_ids
+from game.content.resources import harvest_item_ids
 from game.systems.weather_system import WeatherSystem
 from game.systems.wildfire import WildfireSystem
 from game.systems.environment import Environment
@@ -25,12 +25,12 @@ from game.systems.time_system import TimeSystem
 from game.systems.hazards import Hazards
 from game.entities.animal import offset_to
 from game.entities.animal_manager import AnimalManager
-from game.entities.species import SPECIES
+from game.content.species import SPECIES
 from game.entities.survival import loot
 from game.items.inventory import Inventory
 from game.items.dropped import DroppedItems
-from game.items.registry import require_items, display_name
-from game.items.recipes import recipe_item_ids
+from game.content.items import require_items, display_name
+from game.content.recipes import recipe_item_ids
 from game.render.minimap import Minimap
 from game.render.weather_view import WeatherView
 from game.render.interaction_view import InteractionView

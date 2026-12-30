@@ -6,7 +6,7 @@ from game.world.geology import rock_types, ores, COAL, IRON, COPPER, GOLD
 from game.world.continents import continentalness
 from game.world.noise import _lattice
 from game.world.plants import BOULDER, COAL_ORE, IRON_ORE, COPPER_ORE, GOLD_ORE, LOOSE_ROCK
-from game.world.terrain import Terrain, WATER, DEEP_WATER, LAKE, RIVER, ICE, LAVA, SAND, ROCK, VOLCANIC
+from game.content.terrain import Terrain, WATER, DEEP_WATER, LAKE, RIVER, ICE, LAVA, SAND, ROCK, VOLCANIC
 
 ORE_PLANTS = {COAL: COAL_ORE, IRON: IRON_ORE, COPPER: COPPER_ORE, GOLD: GOLD_ORE}
 NO_ROCKS = (WATER, DEEP_WATER, LAKE, RIVER, ICE, LAVA, SAND)

@@ -5,8 +5,10 @@ from game.core.game import Game
 from game.core.game_settings import GameSettings
 from game.systems.world_library import move_old_save
 from game.ui.title_screen import run_title, draw_loading
+from game.content.check import check_content
 
 def main() -> None:
+    check_content()
     open_window()
     move_old_save()
     settings = GameSettings()

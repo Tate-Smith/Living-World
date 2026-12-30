@@ -2,8 +2,8 @@
 
 import pygame
 from game.items.inventory import Inventory
-from game.items.recipes import RECIPES, Recipe, recipe_costs
-from game.items.registry import display_name
+from game.content.recipes import RECIPES, Recipe, recipe_costs
+from game.content.items import display_name
 from game.render.slots import SlotPainter, panel_rect
 
 WIDTH = 320

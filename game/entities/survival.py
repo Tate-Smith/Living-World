@@ -1,8 +1,9 @@
 # Numbers for eating, breeding and dying, plus what a dead animal leaves behind.
 # Change these to balance the ecosystem.
 
-from game.entities.species import Species
+from game.content.species import Species
 from game.config.simulation import SIM
+from game.content.animal_traits import BIG, SMALL, NOCTURNAL, ALWAYS_ACTIVE, GRAZE_PLANTS
 
 _a = SIM.animals
 HUNGER_SECONDS = _a.hunger_seconds
@@ -15,31 +16,18 @@ BREED_WAIT = _a.breed_wait
 BREED_DISTANCE = _a.breed_distance
 CARCASS_SECONDS = _a.carcass_seconds
 REPOPULATE = _a.repopulate_seconds
-GRAZE_PLANTS = ("tuft", "flower", "shrub", "reeds")
 STARVE_SECONDS = _a.starve_seconds
 HUNTER_STARVE_SECONDS = _a.hunter_starve_seconds
 FORAGE_EVERY = _a.forage_every
 WATER_FOOD_SECONDS = _a.water_food_seconds
 SCRAPS = _a.scraps
 DEFAULT_SCRAPS = _a.default_scraps
-GRAZE_PLANTS = ("tuft", "flower", "shrub", "reeds")
-
-BIG = ("Elephant", "Giraffe", "Cow", "Horse", "Brown bear", "Black bear", "Polar bear",
-       "Zebra", "Shark", "Crocodile", "Alligator", "Reindeer", "Deer", "Dolphin")
-SMALL = ("Rabbit", "Squirrel", "Meerkat", "Bullfrog", "Salamander", "Small fish",
-         "Salmon", "Trout", "Crab", "Chicken", "Arctic hare", "Parrot", "Toucan", "Turtle")
 
 def lifespan_of(name: str) -> float:
     # Seconds
     if name in SMALL:
         return SIM.animals.small_lifespan
     return SIM.animals.big_lifespan if name in BIG else SIM.animals.medium_lifespan
-
-# Awake at night, resting by day
-NOCTURNAL = ("Wolf", "Fox", "Arctic fox", "Snowy owl", "Raccoon", "Jaguar", "Lion",
-             "Hyena", "Mountain lion", "Alligator", "Crocodile", "Bullfrog", "Salamander")
-# Water animals that never rest
-ALWAYS_ACTIVE = ("Small fish", "Salmon", "Trout", "Shark", "Octopus", "Dolphin", "Sea turtle", "Crab")
 
 def is_resting(name: str, night: bool):
     if name in ALWAYS_ACTIVE:

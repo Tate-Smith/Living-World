@@ -36,6 +36,7 @@ build/
 dist/
 *.egg-info/
 saves/
+tools/
 
 # Temporary files
 *.log

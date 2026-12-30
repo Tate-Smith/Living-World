@@ -8,7 +8,7 @@ from game.entities.animal import offset_to
 from game.player.interaction import Target
 from game.items.inventory import Inventory
 from game.items.dropped import DroppedItems
-from game.items.tools import tool_stats
+from game.content.tools import tool_stats
 from game.config.game import GAME
 
 DIGGABLE = ("sand", "desert")  # ground names

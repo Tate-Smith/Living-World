@@ -27,7 +27,7 @@ Phase 1 (core player gameplay) is complete.
 - Health, hunger, stamina, eating, and activity-based hunger.
 - Damage from starvation, fire, lightning, tornadoes, and predators.
 - Death screen, respawn, and optional keep inventory.
-- Tuning values in `game/core/survival_settings.py`.
+- Tuning values in game/config/; content tables in game/content/.
 
 ### Menus and worlds
 - Main menu, pause menu, and settings.

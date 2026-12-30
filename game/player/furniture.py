@@ -10,9 +10,9 @@ from game.world.placed import PlacedObject, PLACEABLE, SOLID
 from game.entities.animal import offset_to
 from game.player.interaction import Target, REACH
 from game.items.inventory import Inventory
-from game.items.registry import display_name
+from game.content.items import display_name
 from game.items.dropped import DroppedItems
-from game.items.tools import tool_stats
+from game.content.tools import tool_stats
 from game.config.game import GAME
 
 BREAK_HITS = GAME.items.chest_break_hits

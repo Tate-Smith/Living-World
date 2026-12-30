@@ -4,7 +4,7 @@ import random
 import pygame
 from game.core.settings import BLOCK_SIZE, WORLD_WIDTH, WORLD_HEIGHT
 from game.entities.entity import Entity
-from game.entities.species import Species
+from game.content.species import Species
 from game.entities.survival import (BIG, SMALL, HUNGER_SECONDS, HUNGRY, TIRES_AFTER, TIRED_SPEED, GROW_UP,
                                     BREED_WAIT, GRAZE_PLANTS, STARVE_SECONDS, HUNTER_STARVE_SECONDS,
                                     FORAGE_EVERY, WATER_FOOD_SECONDS, SCRAPS, DEFAULT_SCRAPS, lifespan_of)

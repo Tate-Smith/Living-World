@@ -8,8 +8,8 @@ from game.world.rivers import river_tiles, lake_levels, inland
 from game.world.soil import soil
 from game.world.plants import place_plants
 from game.world.geology import noise_layer
-from game.world.biome import classify, BIOMES, BIOME_NAMES
-from game.world.terrain import DEEP_WATER, WATER, SAND, GRASS, HIGHLAND, VOLCANIC, LAVA, LAKE, RIVER, ICE
+from game.content.biomes import classify, BIOMES, BIOME_NAMES
+from game.content.terrain import DEEP_WATER, WATER, SAND, GRASS, HIGHLAND, VOLCANIC, LAVA, LAKE, RIVER, ICE
 from game.world.minerals import place_minerals
 from game.config.world import active
 

@@ -12,10 +12,10 @@ from game.entities.animal_manager import AnimalManager
 from game.entities.survival import Carcass
 from game.player.interaction import Target
 from game.items.inventory import Inventory
-from game.items.registry import display_name
+from game.content.items import display_name
 from game.items.dropped import DroppedItems
-from game.items.tools import ToolStats, tool_stats
-from game.world.resources import HARVEST, VERBS, roll_drops
+from game.content.tools import ToolStats, tool_stats
+from game.content.resources import HARVEST, VERBS, roll_drops
 from game.render.effects import HarvestEffects
 
 SOLID_PLANTS = {plant.get_name() for plant in PLANTS[1:] if plant.is_solid()}

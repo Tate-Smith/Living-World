@@ -3,8 +3,8 @@
 import os
 import pygame
 from game.items.inventory import Inventory, ItemStack, HOTBAR_SIZE, BACKPACK_COLUMNS, SLOT_COUNT, BACKPACK_ROWS
-from game.items.registry import display_name
-from game.items.tools import max_durability
+from game.content.items import display_name
+from game.content.tools import max_durability
 
 ICON_FOLDER = os.path.join("assets", "items")
 SLOT = 40  # slot size in pixels

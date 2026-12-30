@@ -6,9 +6,8 @@ from game.world.world import World
 from game.systems.weather_system import WeatherSystem, shortest
 from game.core.settings import WORLD_WIDTH, WORLD_HEIGHT
 from game.config.simulation import SIM
+from game.content.storms import FIRE_LEVELS
 
-# level -> (chance to spread each step, farthest it can travel in tiles)
-FIRE_LEVELS = {1: (0.10, 8), 2: (0.14, 14), 3: (0.19, 22), 4: (0.25, 32), 5: (0.33, 45)}
 BURN_SECONDS = SIM.fire.burn_seconds
 MAX_BURNING = SIM.fire.max_burning
 FIRE_EVERY = SIM.fire.natural_every

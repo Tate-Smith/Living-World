@@ -6,7 +6,7 @@ from functools import lru_cache
 from game.config.world import active
 from game.world.continents import continentalness
 from game.world.geology import noise_layer, boundaries, province, add_volcanoes, volcano_distance, make_volcanoes
-from game.world.terrain import DEEP_WATER, WATER, SAND, GRASS, HIGHLAND, ROCK, SNOW, VOLCANIC, LAVA
+from game.content.terrain import DEEP_WATER, WATER, SAND, GRASS, HIGHLAND, ROCK, SNOW, VOLCANIC, LAVA
 from game.world.climate import temperature
 
 # The first seven go from lowest to highest. The last two are for volcanoes.

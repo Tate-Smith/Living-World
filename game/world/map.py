@@ -5,7 +5,7 @@ import random
 from typing import Callable
 import numpy as np
 from game.core.settings import CHUNK_SIZE
-from game.world.terrain import Terrain
+from game.content.terrain import Terrain
 from game.world.chunk import Chunk
 from game.world.world_generator import generate, ALL_TERRAINS as TERRAINS
 from game.world.plants import PLANTS, TUFT, SHRUB, FLOWER, LOOSE_ROCK

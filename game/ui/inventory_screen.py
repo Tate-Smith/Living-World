@@ -2,8 +2,8 @@
 
 import pygame
 from game.items.inventory import Inventory, ItemStack
-from game.items.registry import ITEMS
-from game.items.tools import max_durability
+from game.content.items import ITEMS
+from game.content.tools import max_durability
 from game.render.slots import SlotPainter, slot_rects, panel_rect, OPEN_SLOT
 
 class InventoryScreen:

@@ -2,7 +2,7 @@
 
 import numpy as np
 from game.world.plants import OAK, PINE, JUNGLE, CACTUS, SHRUB, TUFT, REEDS, FLOWER
-from game.world.terrain import Terrain, GRASS, TUNDRA_GROUND, TAIGA_GROUND, FOREST_FLOOR, DESERT, SAVANNA, RAINFOREST_FLOOR, WETLAND
+from game.content.terrain import Terrain, GRASS, TUNDRA_GROUND, TAIGA_GROUND, FOREST_FLOOR, DESERT, SAVANNA, RAINFOREST_FLOOR, WETLAND
 
 class Biome:
     def __init__(self, name: str, ground: Terrain, plants: list, condition=None):

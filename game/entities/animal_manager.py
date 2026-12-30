@@ -8,7 +8,7 @@ from game.core.camera import Camera
 from game.entities.animal import Animal, offset_to
 from game.entities.entity_manager import EntityManager
 from game.entities.spatial_grid import SpatialGrid
-from game.entities.species import SPECIES, Species
+from game.content.species import SPECIES, Species
 from game.entities.survival import Carcass, loot, is_resting, lifespan_of, CATCH_DISTANCE, BREED_DISTANCE, BREED_WAIT, GROW_UP, REPOPULATE
 from game.render.animal_sprites import AnimalSprites
 from game.render.remains import make_remains

@@ -40,7 +40,7 @@ ITEMS: dict[str, Item] = {item.item_id: item for item in _ALL_ITEMS}
 
 def get_item(item_id: str) -> Item:
     if item_id not in ITEMS:
-        raise KeyError(f"Unknown item '{item_id}'. Add it to game/items/registry.py")
+        raise KeyError(f"Unknown item '{item_id}'. Add it to game/content/items.py")
     return ITEMS[item_id]
 
 def display_name(item_id: str) -> str:

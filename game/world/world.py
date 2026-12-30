@@ -5,7 +5,7 @@ import random
 import pygame
 from game.core.settings import BLOCK_SIZE, CHUNK_SIZE, WORLD_WIDTH, WORLD_HEIGHT, SPAWN_RADIUS
 from game.world.map import Map, WATER_NAMES
-from game.world.terrain import Terrain, GRASS
+from game.content.terrain import Terrain, GRASS
 from game.core.camera import Camera
 from game.world.geology import geology_at
 import numpy as np

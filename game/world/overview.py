@@ -6,7 +6,7 @@ from game.world.climate import temperature
 from game.world.hydrology import GRID, water_map
 from game.world.geology import volcano_distance
 from game.world.world_generator import apply_biomes, ALL_TERRAINS
-from game.world.terrain import SAND, LAKE, ICE
+from game.content.terrain import SAND, LAKE, ICE
 from game.config.world import active
 
 def overview(world_w: int, world_h: int, seed: int, size: int):

@@ -6,8 +6,8 @@ from game.core.settings import BLOCK_SIZE, WORLD_WIDTH, WORLD_HEIGHT
 from game.core.camera import Camera
 from game.entities.animal import offset_to
 from game.items.inventory import Inventory
-from game.items.registry import display_name
-from game.items.tools import is_tool
+from game.content.items import display_name
+from game.content.tools import is_tool
 from game.render.slots import SlotPainter
 from game.config.game import GAME
 

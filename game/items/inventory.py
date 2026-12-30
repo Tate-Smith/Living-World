@@ -1,8 +1,8 @@
 # Slots 0-8 are the hotbar, 9-38 are the backpack
 
 from dataclasses import dataclass
-from game.items.registry import ITEMS, get_item, display_name
-from game.items.tools import max_durability
+from game.content.items import ITEMS, get_item, display_name
+from game.content.tools import max_durability
 
 HOTBAR_SIZE = 9
 BACKPACK_COLUMNS = 10

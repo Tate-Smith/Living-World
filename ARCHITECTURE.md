@@ -14,6 +14,11 @@ A practical map of the current code, for targeted development. It is not a speci
 ```text
 game/
   main.py                Title screen and world loop
+  config/                Tunable values: game.py, world.py (saved per world),
+                         simulation.py, validate.py
+  content/               Definitions: terrain, plants, biomes, species, animal_traits,
+                         items, recipes, tools, resources, storms, check.py
+tools/                   fingerprint.py, dump_values.py
   core/
     game.py              One world's main loop and system wiring
     display.py           Window and fullscreen
@@ -89,6 +94,7 @@ saves/                   Not tracked: worlds/*.json, settings.json
 
 ## Extending
 
+- **Tuning:** edit game/config/. New content: edit game/content/.
 - **Item or recipe:** add to `registry.py` or `recipes.py`, with an icon in `assets/items/`.
 - **Animal:** add to `species.py`, with art in `assets/animals/`.
 - **Setting:** add an `Option` to `SETTINGS`.
