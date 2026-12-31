@@ -4,6 +4,7 @@ import math
 import pygame
 from game.core import survival_settings as rules
 from game.player.vitals import Vitals
+from game.config.game import GAME
 
 WIDTH = 200
 HEIGHT = 16
@@ -18,6 +19,12 @@ class StatusBars:
         )
         # On narrow windows the hotbar reaches the left side, so sit higher
         top = screen.get_height() - (122 if screen.get_width() >= 820 else 180)
+
+        full_breath = GAME.underwater.breath_seconds
+        if vitals.breath < full_breath:  # only shown while it matters
+            bars = (("Breath", vitals.breath, full_breath, (70, 150, 220)),) + bars
+            top -= 20
+
         for i, (name, value, full, color) in enumerate(bars):
             box = pygame.Rect(10, top + i * 20, WIDTH, HEIGHT)
             screen.fill((25, 25, 25), box)

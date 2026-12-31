@@ -36,6 +36,8 @@ HARVEST: dict[str, Harvest] = {
     "reeds":       Harvest(1, (Drop("reeds", 2, 3),)),
     "flower":      Harvest(1, (Drop("flowers", 1, 1),)),
     "loose rock":  Harvest(1, (Drop("stone", 1, 1),)),
+    "kelp":        Harvest(1, (Drop("fiber", 1, 3),)),
+    "seagrass":    Harvest(1, (Drop("fiber", 1, 1),)),
 }
 
 def hits_needed(name: str) -> int:
@@ -55,4 +57,5 @@ VERBS: dict[str, str] = {
     "copper ore": "Mine", "gold ore": "Mine",
     "loose rock": "Pick up",
     "shrub": "Pick", "tuft": "Pick", "reeds": "Pick", "flower": "Pick",
+    "kelp": "Pick", "seagrass": "Pick",
 }

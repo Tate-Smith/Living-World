@@ -10,6 +10,7 @@ from game.content.items import display_name
 from game.content.tools import is_tool
 from game.render.slots import SlotPainter
 from game.config.game import GAME
+from game.world.layers import SURFACE
 
 PICKUP_RADIUS = GAME.items.pickup_radius
 PICKUP_DELAY = GAME.items.pickup_delay
@@ -31,26 +32,31 @@ class DroppedItem:
         self.durability: int | None = durability
         self.age: float = 0.0  # drives the animation
         self.origin: pygame.Vector2 = position  # where the hop starts
+        self.layer: str = SURFACE
 
 class DroppedItems:
     def __init__(self) -> None:
         self._items: list[DroppedItem] = []
         self._shadow: pygame.Surface | None = None
         self._outlines: dict[str, pygame.Surface] = {}  # item ID -> outline
+        self._layer: str = SURFACE
+
+    def set_layer(self, layer: str) -> None:
+        self._layer = layer
 
     def drop(self, item_id: str, amount: int, position: pygame.Vector2,
              origin: pygame.Vector2 | None = None, durability: int | None = None) -> None:
-        place = pygame.Vector2(position.x % (WORLD_WIDTH * BLOCK_SIZE),
-                               position.y % (WORLD_HEIGHT * BLOCK_SIZE))
+        place = pygame.Vector2(position.x % (WORLD_WIDTH * BLOCK_SIZE), position.y % (WORLD_HEIGHT * BLOCK_SIZE))
         for item in self._items:
             # Tools stay separate, because each has its own durability
-            if (not is_tool(item_id) and item.item_id == item_id
+            if (not is_tool(item_id) and item.item_id == item_id and item.layer == self._layer
                     and offset_to(item.position, place).length() < MERGE_RADIUS):
                 item.amount += amount
                 item.delay = PICKUP_DELAY
                 item.age, item.origin = 0.0, item.position  # hop again
                 return
         item = DroppedItem(item_id, amount, place, PICKUP_DELAY, durability)
+        item.layer = self._layer
         if origin is not None:
             item.origin = pygame.Vector2(origin)
         self._items.append(item)
@@ -74,7 +80,7 @@ class DroppedItems:
                 self._items.remove(item)
                 continue
             item.delay = max(0.0, item.delay - dt)
-            if item.delay > 0 or offset_to(player, item.position).length() > PICKUP_RADIUS:
+            if item.layer != self._layer or item.delay > 0 or offset_to(player, item.position).length() > PICKUP_RADIUS:
                 continue
             left = inventory.add(item.item_id, item.amount, item.durability)
             if left < item.amount:
@@ -96,7 +102,7 @@ class DroppedItems:
         area = screen.get_rect().inflate(64, 64)
         for item in self._items:
             ground = middle + offset_to(center, item.position)
-            if not area.collidepoint(ground):
+            if item.layer != self._layer or not area.collidepoint(ground):
                 continue
             if item.age < HOP_TIME:  # fly from the origin in an arc
                 progress = item.age / HOP_TIME
@@ -116,7 +122,7 @@ class DroppedItems:
             screen.blit(icon, icon.get_rect(center=spot))
 
     def get_state(self) -> list:
-        return [[i.item_id, i.amount, i.position.x, i.position.y, i.age, i.durability] for i in self._items]
+        return [[i.item_id, i.amount, i.position.x, i.position.y, i.age, i.durability, i.layer] for i in self._items]
 
     def load_state(self, state: list) -> None:
         self._items = []
@@ -124,4 +130,5 @@ class DroppedItems:
             durability = extra[1] if len(extra) > 1 else None
             item = DroppedItem(item_id, amount, pygame.Vector2(x, y), 0.0, durability)
             item.age = max(HOP_TIME, extra[0]) if extra else HOP_TIME
+            item.layer = extra[2] if len(extra) > 2 else SURFACE
             self._items.append(item)

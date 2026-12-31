@@ -5,6 +5,7 @@ from bisect import bisect_right
 import pygame
 from game.config.game import GAME
 from game.core.settings import BLOCK_SIZE
+from game.render.sun import Sun
 
 EDGE: tuple[int, int, int] = (40, 30, 20)    # thin ledge lines
 ROCK_FACE: tuple[int, int, int] = (95, 80, 66)
@@ -19,18 +20,18 @@ def brighten(frame: pygame.Surface, factor: float) -> None:
         extra.fill([min(255, int(255 * (factor - 1)))] * 3, special_flags=pygame.BLEND_RGB_MULT)
         frame.blit(extra, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
 
-def slope_factor(rise: float) -> float:
-    # rise = meters above the tile up and to the left. Light comes from that corner,
-    # so ground rising away from it is lit and ground falling away is shaded.
+def slope_factor(slope_x: float, slope_y: float, sun: Sun) -> float:
+    # Ground rising toward the sun faces away from it, so it's darker
     view = GAME.relief
-    steepness = max(-1.0, min(1.0, rise / view.hillshade_meters))
-    return 1 + steepness * view.hillshade_strength
+    toward_sun = slope_x * sun.x + slope_y * sun.y
+    steepness = max(-1.0, min(1.0, toward_sun / view.hillshade_meters))
+    return 1 - steepness * view.hillshade_strength * sun.strength
 
 def depth_factor(depth: float) -> float:
     view = GAME.relief
     return view.depth_shades[bisect_right(view.depth_bands, depth)]
 
-def draw_ledges(frame: pygame.Surface, grid: list, hx: int, hy: int, variation: int, rocky: bool) -> None:
+def draw_ledges(frame: pygame.Surface, grid: list, hx: int, hy: int, variation: int, rocky: bool, sun: Sun) -> None:
     # grid is the chunk's bordered height grid. A drop too tall to climb is a cliff.
     # rocky = a steep slope, which gets a short rock face even though you can climb it
     view, climb = GAME.relief, GAME.player.max_climb_levels
@@ -39,14 +40,7 @@ def draw_ledges(frame: pygame.Surface, grid: list, hx: int, hy: int, variation: 
     below, above = height - grid[hy + 1][hx], grid[hy - 1][hx] - height
     left, right = grid[hy][hx - 1] - height, grid[hy][hx + 1] - height
 
-    # Shadows on the low side, under whatever stands higher to the north or west
-    shade = [int(255 * view.shadow_brightness)] * 3
-    if above > 0:
-        depth = view.shadow_px * min(above, 3)
-        frame.fill(shade, (0, 0, size, depth), special_flags=pygame.BLEND_RGB_MULT)
-    if left > 0:
-        width = view.shadow_px * min(left, 3)
-        frame.fill(shade, (0, 0, width, size), special_flags=pygame.BLEND_RGB_MULT)
+    _shadows(frame, sun, above, -below, left, right)
 
     # Sides and top of a raised tile
     if above < 0:
@@ -67,6 +61,22 @@ def draw_ledges(frame: pygame.Surface, grid: list, hx: int, hy: int, variation: 
         _rock_face(frame, face, variation)
     elif below > 0:  # a gentle step
         frame.fill(EDGE, (0, size - 4, size, 4))
+
+def _shadows(frame: pygame.Surface, sun: Sun, north: int, south: int, west: int, east: int) -> None:
+    # north etc. = how many levels higher that neighbor is. Higher ground on the
+    # sun's side casts a shadow onto this tile.
+    view, size = GAME.relief, BLOCK_SIZE
+    shade = [int(255 * (1 - (1 - view.shadow_brightness) * sun.strength))] * 3
+    for levels, toward_sun, side in ((north, -sun.y, "north"), (south, sun.y, "south"),
+                                     (west, -sun.x, "west"), (east, sun.x, "east")):
+        if levels <= 0 or toward_sun <= 0:
+            continue
+        width = min(view.shadow_max_px, round(view.shadow_px * min(levels, 3) * sun.length * toward_sun))
+        if width <= 0:
+            continue
+        area = {"north": (0, 0, size, width), "south": (0, size - width, size, width),
+                "west": (0, 0, width, size), "east": (size - width, 0, width, size)}[side]
+        frame.fill(shade, area, special_flags=pygame.BLEND_RGB_MULT)
 
 def _rock_face(frame: pygame.Surface, face: int, variation: int) -> None:
     size = BLOCK_SIZE

@@ -42,7 +42,7 @@ class Harvester:
             for y in range(here_y - span, here_y + span + 1):
                 name = self._world.get_plant_name(x, y)
                 center = pygame.Vector2(x + 0.5, y + 0.5) * BLOCK_SIZE
-                if not name or position.distance_to(center) > reach:
+                if name not in HARVEST or position.distance_to(center) > reach:
                     continue
                 spot = (x % WORLD_WIDTH, y % WORLD_HEIGHT)
                 rule = HARVEST[name]

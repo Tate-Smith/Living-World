@@ -45,10 +45,10 @@ class GeologyConfig:
     land_volcanoes: int = 7        # at most
     sea_volcanoes: int = 4         # at most
     # A deposit forms where ore noise is above this (0-1, higher = rarer)
-    coal_threshold: float = 0.74
-    iron_threshold: float = 0.74
-    copper_threshold: float = 0.74
-    gold_threshold: float = 0.80
+    coal_threshold: float = 0.80
+    iron_threshold: float = 0.80
+    copper_threshold: float = 0.80
+    gold_threshold: float = 0.84
 
 @dataclass(frozen=True)
 class SoilConfig:
@@ -58,14 +58,20 @@ class SoilConfig:
 @dataclass(frozen=True)
 class MineralConfig:
     # Share of tiles (0-1) that get an outcrop
-    coal_share: float = 0.05
-    iron_share: float = 0.04
-    copper_share: float = 0.035
-    gold_share: float = 0.01
+    coal_share: float = 0.025
+    iron_share: float = 0.02
+    copper_share: float = 0.018
+    gold_share: float = 0.007
     bare_rock_share: float = 0.05     # boulders on rocky ground
     loose_share: float = 0.003        # boulders elsewhere
     pebble_share: float = 0.006       # loose rocks on ordinary ground
     rocky_pebble_share: float = 0.04  # loose rocks on rocky ground
+
+@dataclass(frozen=True)
+class SeabedConfig:
+    outcrop_threshold: float = 0.66    # 0-1, higher = fewer rocky outcrops
+    outcrop_size: int = 96             # tiles across the largest outcrops
+    floor_level_meters: float = 10.0   # m per ledge level under water
 
 @dataclass(frozen=True)
 class WorldConfig:
@@ -75,6 +81,7 @@ class WorldConfig:
     geology: GeologyConfig = GeologyConfig()
     soil: SoilConfig = SoilConfig()
     minerals: MineralConfig = MineralConfig()
+    seabed: SeabedConfig = SeabedConfig()
 
 def validate(config: WorldConfig) -> None:
     c, e, w = config.climate, config.elevation, config.water
@@ -107,6 +114,11 @@ def validate(config: WorldConfig) -> None:
         require_range(f"minerals.{field.name}", getattr(m, field.name), 0, 1)
 
     require(w.river_depth > 0, "water.river_depth must be above 0")
+
+    seabed = config.seabed
+    require_range("seabed.outcrop_threshold", seabed.outcrop_threshold, 0, 1)
+    require(seabed.outcrop_size > 0, "seabed.outcrop_size must be above 0")
+    require(seabed.floor_level_meters > 0, "seabed.floor_level_meters must be above 0")
 
 DEFAULTS: WorldConfig = WorldConfig()
 validate(DEFAULTS)  # a typo above stops the game at startup

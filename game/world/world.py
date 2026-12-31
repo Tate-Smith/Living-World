@@ -21,15 +21,50 @@ from typing import Callable
 from game.world.placed import PlacedObjects
 from game.config.game import GAME
 from game.world.water import WaterInfo
+from game.world.layers import SURFACE, UNDERWATER
+from game.world.seabed import generate_underwater
 
 class World:
     def __init__(self, seed=42):
         self._seed = seed  # remembered so other methods can use it
-        self._map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed=seed)
+        # One Map per layer. A layer's chunks only exist while you're on it.
+        self._surface: Map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed)
+        self._under: Map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed, generate_underwater)
         self._placed: PlacedObjects = PlacedObjects()
-        self._renderer: MapRenderer = MapRenderer(self._map)
+        surface_view = MapRenderer(self._surface)
+        # 25 is the height that leaves tile art at normal brightness
+        under_view = MapRenderer(self._under, surface_view.get_tileset(), shade_level=25)
+        self._renderers: dict[str, MapRenderer] = {SURFACE: surface_view, UNDERWATER: under_view}
+        self._layer: str = SURFACE
+        self._map: Map = self._surface            # the layer you're on
+        self._renderer: MapRenderer = surface_view
         self._growth: RegionalGrowth = RegionalGrowth(WORLD_WIDTH, WORLD_HEIGHT, seed)
         water_map(WORLD_WIDTH, WORLD_HEIGHT, seed)  # do the slow water step at startup
+
+    def get_layer(self) -> str:
+        return self._layer
+
+    def set_layer(self, layer: str) -> None:
+        if layer == self._layer:
+            return
+        self._renderer.clear()
+        self._map.unload_except(set())  # changes are kept, only chunks are freed
+        self._layer = layer
+        self._map = self._under if layer == UNDERWATER else self._surface
+        self._renderer = self._renderers[layer]
+
+    def get_surface_water(self, x: int, y: int) -> WaterInfo | None:
+        return self._surface.get_water(x, y)
+
+    def set_time(self, hour: float, season: float) -> None:
+        # Moves the sun, which redraws shadows a chunk at a time
+        self._renderers[SURFACE].set_time(hour, season)
+
+    def visible_lights(self, view_size: tuple[int, int], camera: Camera) -> list:
+        return self._renderer.lights(view_size, camera)
+
+    def get_depth(self, x: int, y: int) -> float:
+        return self._map.get_depth(x, y)
         
     def overview(self):
         return overview(WORLD_WIDTH, WORLD_HEIGHT, self._seed, 1024)
@@ -72,6 +107,9 @@ class World:
         if self.collides(new_pos, r) and not self.collides(old_pos, r):
             return False
 
+        if self._layer == UNDERWATER:
+            return not self.collides(new_pos, r) or self.collides(old_pos, r)  # you swim over ledges
+
         climb : int = self._ground_height(new_pos, r) - self._ground_height(old_pos, r)
         return climb <= GAME.player.max_climb_levels  # taller steps are cliffs
 
@@ -89,6 +127,8 @@ class World:
         return self._map.get_water(x, y)
 
     def speed_at(self, pos: pygame.Vector2) -> float:
+        if self._layer == UNDERWATER:
+            return GAME.underwater.swim_speed
         # Movement multiplier from terrain, water depth and flooding
         x, y = int(pos.x) // BLOCK_SIZE, int(pos.y) // BLOCK_SIZE
         water = self._map.get_water(x, y)
@@ -104,7 +144,7 @@ class World:
         xs : range = range(int(pos.x - r) // BLOCK_SIZE, int(pos.x + r - 1) // BLOCK_SIZE + 1)
         ys : range = range(int(pos.y - r) // BLOCK_SIZE, int(pos.y + r - 1) // BLOCK_SIZE + 1)
 
-        if self._placed.blocks(xs, ys):
+        if self._layer == SURFACE and self._placed.blocks(xs, ys):
             return True
 
         tiles = (self._map.get_tile(x, y) for y in ys for x in xs)
@@ -149,7 +189,7 @@ class World:
     def damage(self, hits: list):
         # hits are (x, y, radius, strength) from the weather
         for hit in hits:
-            self._map.damage(*hit)
+            self._surface.damage(*hit)
 
     def get_hits(self, x: int, y: int) -> int:
         return self._map.get_hits(x, y)
@@ -158,25 +198,26 @@ class World:
         return self._map.hit_plant(x, y)
 
     def get_fuel(self, x: int, y: int):
-        return self._map.get_fuel(x, y)
+        return self._surface.get_fuel(x, y)
 
     def burn(self, x: int, y: int):
-        self._map.burn(x, y)
+        self._surface.burn(x, y)
 
     def get_biome(self, x: int, y: int):
         return biome_info(x, y, WORLD_WIDTH, WORLD_HEIGHT, self._seed)[0]
 
     def set_look(self, snow_patches: list, flood: int):
-        self._map.set_look(snow_patches, flood)
+        self._surface.set_look(snow_patches, flood)
 
     def heal(self, elapsed: float, season: float, x: float, y: float, wetness: float) -> None:
         # (x, y) is the player's tile
-        self._growth.prepare(self._map.damaged_spots(), season)
+        self._growth.prepare(self._surface.damaged_spots(), season)
 
         def rate_for(tile_x: int, tile_y: int) -> float:
             return self._growth.rate(tile_x, tile_y, x, y, wetness)
 
-        self._map.heal(elapsed, rate_for)
+        self._surface.heal(elapsed, rate_for)
+        self._under.heal(elapsed, lambda tile_x, tile_y: 1.0)  # steady under water
 
     def is_sapling(self, x: int, y: int) -> bool:
         return self._map.is_sapling(x, y)
@@ -206,11 +247,17 @@ class World:
 
     # ---------- Debug ----------
 
-    def get_state(self):
-        return self._map.get_state()
+    def get_state(self) -> dict:
+        return self._surface.get_state()
 
-    def load_state(self, state: dict):
-        self._map.load_state(state)
+    def load_state(self, state: dict) -> None:
+        self._surface.load_state(state)
+
+    def get_underwater_state(self) -> dict:
+        return self._under.get_state()
+
+    def load_underwater_state(self, state: dict) -> None:
+        self._under.load_state(state)
 
     def describe_water(self, pos: pygame.Vector2):
         flooded = self._map.is_flooded(int(pos.x // BLOCK_SIZE), int(pos.y // BLOCK_SIZE))
@@ -243,8 +290,8 @@ class World:
             state = "frozen" if water.frozen else "swimming" if water.is_deep() else "wading"
             water_text = f"Water: {water.name()}, {water.depth:.1f} m, {state}"
 
-        meters, rise = self._map.get_elevation(tile_x, tile_y)
-        elevation_text = f"Elevation: {meters:.0f} m, slope: {rise:+.0f} m per tile"
+        meters, steepness = self._map.get_elevation(tile_x, tile_y)
+        elevation_text = f"Elevation: {meters:.0f} m, slope: {steepness:.0f} m per tile"
 
         return [
             f"Chunk: {chunk_x}, {chunk_y}",

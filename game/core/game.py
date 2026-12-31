@@ -48,6 +48,9 @@ from game.world.reset import clear_generation_caches
 from game.config.game import GAME
 from game.config.simulation import SIM
 from game.core.profiler import FrameProfiler
+from game.player.diving import Diving
+from game.world.layers import SURFACE
+from game.render.underwater_view import UnderwaterView
 
 YEAR_SECONDS = SIM.time.year_seconds
 AUTOSAVE_SECONDS = GAME.player.autosave_seconds
@@ -120,7 +123,10 @@ class Game:
         self._placed_view: PlacedView = PlacedView()
         self._interaction: InteractionSystem = InteractionSystem([Scavenger(self._animals, self._inventory, self._drops), self._harvester,
              self._digger, self._furniture])
+        self._underwater_interaction: InteractionSystem = InteractionSystem([self._harvester])
         self._interaction_view: InteractionView = InteractionView()
+        self._diving: Diving = Diving(self._world, self._player, self._drops)
+        self._underwater_view: UnderwaterView = UnderwaterView()
 
         # Survival
         self._vitals: Vitals = Vitals()
@@ -165,6 +171,8 @@ class Game:
             "weather": self._weather.get_state(),
             "fires": self._fires.get_state(),
             "world_config": world_config_state(),
+            "layer": self._world.get_layer(),
+            "underwater": self._world.get_underwater_state(),
         })
 
     def _load_game(self, data: dict) -> None:
@@ -184,11 +192,13 @@ class Game:
             ("vitals", self._vitals.load_state),
             ("weather", self._weather.load_state),
             ("fires", self._fires.load_state),
+            ("underwater", self._world.load_underwater_state),
         )
         for key, load_state in loaders:
             if key in data:
                 load_state(data[key])
         if "player" in data:
+            self._diving.set_layer(data.get("layer", SURFACE))
             self._player.set_position(*data["player"])
         self._camera.snap_to(self._player.get_position())
         for stack in self._inventory.take_overflow():  # whatever didn't fit
@@ -289,7 +299,7 @@ class Game:
                 self._drop(True)  # clicked outside, so throw it out
             return
         if button == 3:  # right-click eats or places
-            if self._eat():
+            if self._eat() or self._diving.is_underwater():
                 return
             cursor = pygame.Vector2(position) + self._camera.get_offset()
             message = self._furniture.place(self._player.get_position(), cursor)
@@ -329,6 +339,8 @@ class Game:
         elif key == pygame.K_F5:
             self._save_game()
             self._say("Game saved")
+        elif key == pygame.K_SPACE:
+            self._dive()
         elif key == pygame.K_e:
             if self._chest_screen.get_chest():
                 self._close_inventory()  # E closes what it opened
@@ -347,6 +359,14 @@ class Game:
     def _say(self, text: str) -> None:
         self._message = text
         self._message_left = MESSAGE_SECONDS
+
+    def _dive(self) -> None:
+        # Diving is one press. Surfacing is held, and handled in update().
+        if self._diving.is_underwater():
+            return
+        self._close_inventory()
+        self._holding = self._queued = False
+        self._say(self._diving.dive())
 
     def _interact(self) -> None:
         if self._inventory_screen.is_open():
@@ -429,6 +449,7 @@ class Game:
         self._state = GameState.DEAD
 
     def _respawn(self) -> None:
+        self._diving.set_layer(SURFACE)
         self._player.set_position(self._spawn.x, self._spawn.y)
         self._camera.snap_to(self._player.get_position())
         self._vitals.reset()
@@ -439,7 +460,8 @@ class Game:
         if pygame.mouse.get_focused():  # only if the mouse is over the window
             # Screen position + camera offset = world position
             cursor = pygame.Vector2(pygame.mouse.get_pos()) + self._camera.get_offset()
-        return self._interaction.find(self._player.get_position(), cursor)
+        system = self._underwater_interaction if self._diving.is_underwater() else self._interaction
+        return system.find(self._player.get_position(), cursor)
 
     def _make_solid(self) -> None:
         # Marks every screen pixel solid, so see-through images and text
@@ -459,14 +481,20 @@ class Game:
         wants_sprint = keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]
         boost = rules.SPRINT_MULTIPLIER if wants_sprint and self._vitals.can_sprint() else 1.0
         before = self._player.get_position()
-        self._controller.handle_input(dt * self._weather.get_speed_factor() * boost, self._world)
+        surfaced = self._diving.update(dt, keys[pygame.K_SPACE])
+        if surfaced:
+            self._say(surfaced)
+        under = self._diving.is_underwater()
+        slow = 1.0 if under else self._weather.get_speed_factor()  # storms don't reach down here
+        self._controller.handle_input(dt * slow * boost, self._world)
         moved = self._player.get_position() != before
         sprinting = boost > 1.0 and moved
         self._dt = dt
         tile = self._player.get_position() / BLOCK_SIZE
         self._effects.update(dt)
         self._digger.update(dt)
-        self._furniture.update()
+        if not under:
+            self._furniture.update()
         chest = self._chest_screen.get_chest()
         if chest and offset_to(self._player.get_position(), chest.center()).length() > REACH:
             self._close_inventory()  # you walked away
@@ -475,7 +503,7 @@ class Game:
         # Weather and storms
         self._weather.update(dt, tile.x, tile.y, self._season)
         pull = pygame.Vector2(self._weather.get_pull(tile.x, tile.y))
-        if pull.length_squared() > 0:
+        if not under and pull.length_squared() > 0:
             self._player.move(pull / GAME.player.speed, dt, self._world)
         self._damage_timer -= dt
         if self._damage_timer <= 0:  # storm damage a few times a second
@@ -492,17 +520,21 @@ class Game:
             self._say(got)
         self._camera.adjust_center(*self._screen.get_size())
         self._camera.update(player_pos=self._player.get_position(), dt=dt)
+        self._world.set_time(self._time.get_hour(), self._season)
         self._world.update(self._screen.get_size(), self._camera)
 
         # Animals, then the clock
-        self._animals.update(dt, self._player.get_position(), self._world, self._fires.get_fires(), self._weather, self._season,
-                             self._time.is_night())
+        if not under:  # surface wildlife waits while you're below
+            self._animals.update(dt, self._player.get_position(), self._world, self._fires.get_fires(), self._weather,
+                                 self._season, self._time.is_night())
         self._season = (self._season + dt / YEAR_SECONDS) % 1
         self._time.update(dt)
 
         # Survival
-        self._hazards.update(dt, self._player.get_position(), self._vitals, self._weather, self._fires, self._animals)
-        self._vitals.update(dt, moved, sprinting, self._cooldown > 0, self._near_campfire())
+        if not under:
+            self._hazards.update(dt, self._player.get_position(), self._vitals, self._weather, self._fires, self._animals)
+        campfire = not under and self._near_campfire()
+        self._vitals.update(dt, moved, sprinting, self._cooldown > 0, campfire, under)
         if self._vitals.is_dead():
             self._die()
 
@@ -529,7 +561,25 @@ class Game:
             self._death_screen.draw(self._screen, self._vitals.cause)
         pygame.display.flip()
 
+    def _draw_underwater(self) -> None:
+        self._screen.fill("black")
+        self._world.draw(self._screen, self._camera)
+        self._make_solid()  # for see-through sprites
+        position = self._player.get_position()
+        feet = self._camera.apply(position).y + 8
+        self._world.draw_tall(self._screen, self._camera, feet, self._player.draw, [], self._effects.shake_offset)
+        self._effects.draw(self._screen, self._camera)
+        depth = self._world.get_depth(int(position.x // BLOCK_SIZE), int(position.y // BLOCK_SIZE))
+        lights = self._world.visible_lights(self._screen.get_size(), self._camera)
+        diver = self._camera.apply(position)
+        self._underwater_view.draw(self._screen, depth, self._time.get_darkness(), self._dt, lights, (diver.x, diver.y))
+        self._make_solid()  # for dropped items, HUD and menus
+        self._drops.draw(self._screen, self._camera, self._painter)
+
     def _draw_world(self) -> None:
+        if self._diving.is_underwater():
+            self._draw_underwater()
+            return
         self._screen.fill("black")
         self._world.draw(self._screen, self._camera)
         self._world.draw_waves(self._screen, self._camera, self._weather.get_wave_strength())
@@ -547,10 +597,19 @@ class Game:
         self._make_solid()  # for dropped items, HUD and menus
         self._drops.draw(self._screen, self._camera, self._painter)
 
+    def _draw_dive_prompt(self) -> None:
+        if self._diving.is_underwater():
+            seconds, progress = self._diving.seconds_to_surface(), self._diving.progress()
+            left = seconds * (1 - progress)
+            self._underwater_view.draw_prompt(self._screen, f"Hold Space to surface  {left:.1f} s", progress)
+        elif self._diving.can_dive():
+            self._underwater_view.draw_prompt(self._screen, "Space  Dive")
+
     def _draw_hud(self) -> None:
         playing = self._state is GameState.PLAYING
         hud: bool = self._settings.get("hud")
         if playing and not self._inventory_screen.is_open():
+            self._draw_dive_prompt()
             self._interaction_view.draw(self._screen, self._camera, self._current_target())
 
         if hud:  # coordinates and the clock

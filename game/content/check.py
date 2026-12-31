@@ -15,7 +15,8 @@ def check_content() -> None:
     animals = {s.name for s in SPECIES}
 
     for plant in PLANTS[1:]:
-        require(plant.get_name() in HARVEST, f"plant '{plant.get_name()}' has no harvest rule")
+        # Glowing plants are scenery, so they don't need one
+        require(plant.get_name() in HARVEST or plant.get_light() is not None, f"plant '{plant.get_name()}' has no harvest rule")
     for species in SPECIES:
         require(set(species.grounds) <= grounds, f"{species.name} has an unknown ground")
         require(set(species.hunts) <= animals, f"{species.name} hunts an unknown animal")

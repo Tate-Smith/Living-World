@@ -2,7 +2,7 @@
 
 import math
 import pygame
-from game.core.settings import BLOCK_SIZE, CHUNK_SIZE
+from game.core.settings import BLOCK_SIZE, CHUNK_SIZE, WORLD_HEIGHT
 from game.core.camera import Camera
 from game.world.map import Map, WATER_NAMES
 from game.world.chunk import Chunk
@@ -12,6 +12,7 @@ from game.render.tileset import TileSet
 from typing import Callable
 from game.config.game import GAME
 from game.render.relief import brighten, slope_factor, depth_factor, draw_ledges
+from game.render.sun import Sun, sun_at, FIXED
 
 CHUNK_PX: int = CHUNK_SIZE * BLOCK_SIZE  # width of a chunk in pixels
 BURNT_TINT: tuple[int, int, int] = (80, 65, 55)
@@ -19,18 +20,20 @@ FRAME_MS = 250  # time per animation frame
 
 class ChunkImage:
     # Everything drawn for one chunk
-    def __init__(self, chunk: Chunk, look: tuple, surface: pygame.Surface, animated: list, sprites: list, water: list) -> None:
+    def __init__(self, chunk: Chunk, look: tuple, surface: pygame.Surface, animated: list, sprites: list, water: list, lights: list) -> None:
         self.chunk = chunk        # spots a chunk that was regenerated
         self.look = look          # snow and flooding it was drawn with
         self.surface = surface
         self.animated = animated  # (x, y, frames) of moving tiles
         self.sprites = sprites    # (x, foot y, frames) of plants
         self.water = water        # world tiles, for waves
+        self.lights = lights      # (x, y, plant) that glow
 
 class MapRenderer:
-    def __init__(self, world_map: Map) -> None:
+    def __init__(self, world_map: Map, tileset: TileSet | None = None, shade_level: int | None = None) -> None:
         self._map: Map = world_map
-        self._tileset: TileSet = TileSet(ALL_TERRAINS, PLANTS[1:])
+        self._tileset: TileSet = tileset or TileSet(ALL_TERRAINS, PLANTS[1:])
+        self._shade_level: int | None = shade_level  # None = brighten by real height
         self._reach: int = self._tileset.largest_plant()  # how far off screen a plant can still show
         self._images: dict[tuple[int, int], ChunkImage] = {}
 
@@ -38,6 +41,39 @@ class MapRenderer:
         self._scar: pygame.Surface = pygame.Surface((BLOCK_SIZE, BLOCK_SIZE)).convert()
         self._scar.fill((95, 65, 40))
         self._scar.set_alpha(150)
+        self._hour: float = 12.0
+        self._season: float = 0.0
+
+    def get_tileset(self) -> TileSet:
+        return self._tileset
+
+    def clear(self) -> None:
+        # Frees the chunk pictures when another layer takes over
+        self._images.clear()
+
+    def set_time(self, hour: float, season: float) -> None:
+        self._hour, self._season = hour, season
+
+    def _sun(self, cy: int) -> Sun:
+        if self._shade_level is not None:
+            return FIXED  # no moving sun under water
+        return sun_at(self._hour, self._season, (cy + 0.5) * CHUNK_SIZE / WORLD_HEIGHT)
+
+    def lights(self, view_size: tuple[int, int], camera: Camera) -> list[tuple[tuple[int, int], int, tuple[int, int, int]]]:
+        # (screen position, radius in pixels, color) for glowing things in or near view
+        columns, rows = self._chunk_range(view_size, camera, margin=1)
+        offset = camera.get_offset()
+        ox, oy = math.floor(offset.x), math.floor(offset.y)
+        found: list[tuple[tuple[int, int], int, tuple[int, int, int]]] = []
+        for cy in rows:
+            for cx in columns:
+                image = self._images.get(self._map.wrap_chunk(cx, cy))
+                if image is None:
+                    continue
+                for x, y, plant in image.lights:
+                    spot = (cx * CHUNK_PX - ox + x, cy * CHUNK_PX - oy + y)
+                    found.append((spot, int(plant.get_light_tiles() * BLOCK_SIZE), plant.get_light()))
+        return found
 
     def _chunk_range(self, view_size: tuple, camera: Camera, margin: int = 0) -> tuple[range, range]:
         # May run past the world edges, so the screen can show across a seam
@@ -93,7 +129,7 @@ class MapRenderer:
         # A short summary of a chunk's snow and flooding, to spot changes
         x, y, last = cx * CHUNK_SIZE, cy * CHUNK_SIZE, CHUNK_SIZE - 1
         points = ((x, y), (x + last, y), (x, y + last), (x + last, y + last), (x + 8, y + 8))
-        return tuple(int(self._map.snow_at(*p) * 8) for p in points) + (self._map.get_flood_level(),)
+        return tuple(int(self._map.snow_at(*p) * 8) for p in points) + (self._map.get_flood_level(), self._sun(cy))
 
     # ---------- Drawing one chunk ----------
 
@@ -109,10 +145,12 @@ class MapRenderer:
         animated: list = []
         sprites: list = []
         water: list = []
+        lights: list = []
         x0, y0 = chunk.get_origin()
         tiles, heights = chunk.get_tiles(), chunk.get_heights()
         plants = chunk.get_plants()
-        depths, rises = chunk.get_depths(), chunk.get_rises()
+        depths, slopes_x, slopes_y = chunk.get_depths(), chunk.get_slopes_x(), chunk.get_slopes_y()
+        sun = self._sun(y0 // CHUNK_SIZE)
 
         for y in range(CHUNK_SIZE):
             for x in range(CHUNK_SIZE):
@@ -126,17 +164,24 @@ class MapRenderer:
                 if plants[y][x]:
                     plant = PLANTS[plants[y][x]]
                     sprites.append((rect.centerx, rect.bottom, self._tileset.plant(plant.get_name(), choice)))
+                    if plant.get_light():
+                        lights.append((rect.centerx, rect.centery, plant))
 
-                # Open water is colored by depth, dry ground is lit by its slope
-                wet = name in WATER_NAMES
-                light = depth_factor(depths[y][x]) if wet else slope_factor(rises[y][x])
-                rocky = not wet and abs(rises[y][x]) >= GAME.relief.steep_meters
-                frames = []
-                for art in self._tileset.tile(name, choice, heights[hy][hx]):
-                    frame = art.copy()  # copy, so the shared art isn't changed
-                    brighten(frame, light)
-                    draw_ledges(frame, heights, hx, hy, choice, rocky)
-                    frames.append(frame)
+                shade = heights[hy][hx] if self._shade_level is None else self._shade_level
+                if tiles[y][x].is_flat():  # one plain texture, the same everywhere
+                    frames = [art.copy() for art in self._tileset.tile(name, 0, shade)]
+                else:
+                    # Open water is colored by depth, dry ground is lit by its slope
+                    wet = name in WATER_NAMES
+                    slope_x, slope_y = slopes_x[y][x], slopes_y[y][x]
+                    light = depth_factor(depths[y][x]) if wet else slope_factor(slope_x, slope_y, sun)
+                    rocky = not wet and math.hypot(slope_x, slope_y) >= GAME.relief.steep_meters
+                    frames = []
+                    for art in self._tileset.tile(name, choice, shade):
+                        frame = art.copy()  # copy, so the shared art isn't changed
+                        brighten(frame, light)
+                        draw_ledges(frame, heights, hx, hy, choice, rocky, sun)
+                        frames.append(frame)
 
                 if self._map.is_scarred(wx, wy):
                     for frame in frames:
@@ -161,7 +206,7 @@ class MapRenderer:
                     animated.append((rect.x, rect.y, frames))
 
         key = (x0 // CHUNK_SIZE, y0 // CHUNK_SIZE)
-        image = ChunkImage(chunk, self._look(*key), surface, animated, sprites, water)
+        image = ChunkImage(chunk, self._look(*key), surface, animated, sprites, water, lights)
         self._images[key] = image
         chunk.clear_changes()
         return image

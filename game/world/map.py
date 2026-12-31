@@ -25,7 +25,8 @@ ROCK_RETURNS = _r.rock_returns
 FUEL_GROUND = ("grass", "savanna", "forest floor", "taiga", "rainforest floor")
 
 class Map:
-    def __init__(self, width: int, height: int, seed: int) -> None:
+    def __init__(self, width: int, height: int, seed: int, generator: Callable = generate) -> None:
+        self._generator: Callable = generator  # builds this layer's chunks
         self._width: int = width    # in tiles, a multiple of CHUNK_SIZE
         self._height: int = height
         self._seed: int = seed
@@ -62,7 +63,14 @@ class Map:
         x, y = x % self._width, y % self._height
         chunk = self.get_chunk(x // CHUNK_SIZE, y // CHUNK_SIZE)
         lx, ly = x % CHUNK_SIZE, y % CHUNK_SIZE
-        return chunk.get_elevations()[ly][lx], chunk.get_rises()[ly][lx]
+        steepness = math.hypot(chunk.get_slopes_x()[ly][lx], chunk.get_slopes_y()[ly][lx])
+        return chunk.get_elevations()[ly][lx], steepness
+
+    def get_depth(self, x: int, y: int) -> float:
+        # Water depth in meters, 0 on land
+        x, y = x % self._width, y % self._height
+        chunk = self.get_chunk(x // CHUNK_SIZE, y // CHUNK_SIZE)
+        return chunk.get_depths()[y % CHUNK_SIZE][x % CHUNK_SIZE]
 
     def get_plant(self, x: int, y: int):
         x, y = x % self._width, y % self._height
@@ -125,7 +133,7 @@ class Map:
 
         # Every tile in the chunk, plus one extra on each side for ledge edges
         xs, ys = np.meshgrid(np.arange(x0 - 1, x0 + CHUNK_SIZE + 1), np.arange(y0 - 1, y0 + CHUNK_SIZE + 1))
-        ids, heights, plants, kinds, depths, ground = generate(xs, ys, self._width, self._height, self._seed)
+        ids, heights, plants, kinds, depths, ground = self._generator(xs, ys, self._width, self._height, self._seed)
 
         # Trim the border, then turn ids into Terrain objects
         tiles = [[TERRAINS[i] for i in row] for row in ids[1:-1, 1:-1].tolist()]
@@ -144,10 +152,13 @@ class Map:
                 if spot in self._cleared:
                     # +1 because plants still has its border here
                     plants[y + 1, x + 1] = 0 if spot in self._burnt else self._stage(self._cleared[spot])
-        # Rise from the tile up and to the left, used for slope lighting
-        rises = ground[1:-1, 1:-1] - ground[:-2, :-2]
+        # Slope in meters per tile, east-west and north-south. Underwater walls have no height (NaN).
+        slope_x = np.nan_to_num((ground[1:-1, 2:] - ground[1:-1, :-2]) / 2)
+        slope_y = np.nan_to_num((ground[2:, 1:-1] - ground[:-2, 1:-1]) / 2)
         return Chunk(x0, y0, tiles, heights.tolist(), plants[1:-1, 1:-1].tolist(), kinds[1:-1, 1:-1].tolist(),
-                     depths[1:-1, 1:-1].tolist(), ground[1:-1, 1:-1].tolist(), rises.tolist())
+                     depths[1:-1, 1:-1].tolist(), np.nan_to_num(ground[1:-1, 1:-1]).tolist(),
+                     slope_x.tolist(), slope_y.tolist())
+    
     # ---------- Storm damage and fire ----------
 
     def damage(self, x: float, y: float, radius: int, level: int) -> None:

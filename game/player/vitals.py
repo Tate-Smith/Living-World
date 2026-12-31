@@ -1,6 +1,7 @@
 # Your health, hunger and stamina
 
 from game.core import survival_settings as rules
+from game.config.game import GAME
 
 HURT_FLASH: float = 0.25  # seconds the screen edge stays red
 
@@ -13,6 +14,7 @@ class Vitals:
         self.hurt_left: float = 0.0
         self._rest: float = 0.0       # wait before stamina returns
         self._winded: bool = False    # ran out, still recovering
+        self.breath: float = GAME.underwater.breath_seconds  # seconds of air left
 
     def damage(self, amount: float, cause: str) -> None:
         self.health = max(0.0, self.health - amount)
@@ -42,7 +44,7 @@ class Vitals:
             return rules.HUNGER_WALKING
         return rules.HUNGER_RESTING if near_campfire else rules.HUNGER_STANDING
 
-    def update(self, dt: float, moving: bool, sprinting: bool, working: bool, near_campfire: bool) -> None:
+    def update(self, dt: float, moving: bool, sprinting: bool, working: bool, near_campfire: bool, underwater: bool = False) -> None:
         if self.is_dead():
             return  # no healing back from zero
         self.hurt_left = max(0.0, self.hurt_left - dt)
@@ -61,6 +63,7 @@ class Vitals:
             self.health = min(rules.MAX_HEALTH, self.health + heal * dt)
 
         self._update_stamina(dt, moving, sprinting)
+        self._update_breath(dt, underwater)
 
     def _update_stamina(self, dt: float, moving: bool, sprinting: bool) -> None:
         if sprinting:
@@ -76,6 +79,15 @@ class Vitals:
         if self.stamina >= min(rules.STAMINA_RECOVERED, rules.MAX_STAMINA):
             self._winded = False
 
+    def _update_breath(self, dt: float, underwater: bool) -> None:
+        config = GAME.underwater
+        if not underwater:
+            self.breath = min(config.breath_seconds, self.breath + config.breath_refill_per_second * dt)
+            return
+        self.breath = max(0.0, self.breath - dt)
+        if self.breath == 0:
+            self.damage(config.drown_damage_per_second * dt, "drowning")
+
     def reset(self) -> None:
         # Back to full after dying
         self.health = rules.MAX_HEALTH
@@ -83,9 +95,10 @@ class Vitals:
         self.stamina = rules.MAX_STAMINA
         self.hurt_left = self._rest = 0.0
         self._winded = False
+        self.breath = GAME.underwater.breath_seconds
 
     def get_state(self) -> dict:
-        return {"health": self.health, "hunger": self.hunger, "stamina": self.stamina, "cause": self.cause}
+        return {"health": self.health, "hunger": self.hunger, "stamina": self.stamina, "cause": self.cause, "breath": self.breath}
 
     def load_state(self, state: dict) -> None:
         # min() keeps old saves valid if you lower a maximum
@@ -93,3 +106,5 @@ class Vitals:
         self.hunger = min(state["hunger"], rules.MAX_HUNGER)
         self.stamina = min(state["stamina"], rules.MAX_STAMINA)
         self.cause = state.get("cause", "")
+        full = GAME.underwater.breath_seconds
+        self.breath = min(state.get("breath", full), full)

@@ -105,11 +105,37 @@ class ReliefConfig:
     shadow_px: int = 3                 # shadow width per level of height
     face_px_per_level: int = 7         # cliff face height per level
     face_max_px: int = 22              # tallest cliff face (under 32)
-    steep_meters: float = 15.0         # rise per tile that makes a step look rocky
+    steep_meters: float = 11.0         # rise per tile that makes a step look rocky
     steep_face_px: int = 10            # rock face height on steep steps
     depth_bands: tuple[float, ...] = (2, 5, 20, 200)  # m, edges between water colors
     # Brightness for each band, one more value than depth_bands
     depth_shades: tuple[float, ...] = (1.3, 1.15, 1.0, 0.85, 0.7)
+    shadow_max_px: int = 20
+
+@dataclass(frozen=True)
+class UnderwaterConfig:
+    dive_depth: float = 2.0              # m, shallowest water you can dive in
+    swim_speed: float = 0.55             # movement multiplier
+    breath_seconds: float = 30.0
+    breath_refill_per_second: float = 10.0  # seconds of breath regained each second
+    drown_damage_per_second: float = 10.0
+    shallow_tint: tuple[int, int, int] = (170, 215, 235)  # screen is multiplied by this
+    deep_tint: tuple[int, int, int] = (12, 20, 42)
+    tint_full_depth: float = 300.0       # m where the deep tint is reached
+    night_dim: float = 0.5               # 0-1, extra darkness at midnight
+    bubbles: int = 25
+    diver_light_tiles: float = 3.0       # faint glow around you
+    diver_light: tuple[int, int, int] = (110, 135, 165)
+    # Holding Space to surface takes longer the deeper you are
+    surface_base_seconds: float = 0.5
+    surface_seconds_per_100m: float = 1.0
+    surface_max_seconds: float = 10.0    # keep below breath_seconds
+
+@dataclass(frozen=True)
+class SunConfig:
+    step_hours: float = 0.5      # game hours between shadow updates
+    latitude_drop: float = 0.6   # 0-1, how much lower the sun sits far from the warm band
+    max_length: float = 4.0      # longest shadows, near sunrise and sunset
 
 @dataclass(frozen=True)
 class GameConfig:
@@ -123,6 +149,8 @@ class GameConfig:
     items: ItemConfig = ItemConfig()
     water: WaterPlayConfig = WaterPlayConfig()
     relief: ReliefConfig = ReliefConfig()
+    underwater: UnderwaterConfig = UnderwaterConfig()
+    sun: SunConfig = SunConfig()
     debug: DebugConfig = DebugConfig()
 
 def validate(config: GameConfig) -> None:
@@ -138,6 +166,16 @@ def validate(config: GameConfig) -> None:
         require(value > 0, f"{name} must be above 0")
     require_range("health.regen_hunger_share", config.health.regen_hunger_share, 0, 1)
     require(config.items.campfire_light_tiles >= 0.5, "items.campfire_light_tiles must be at least 0.5")
+
+    under = config.underwater
+    require(under.breath_seconds > 0 and under.swim_speed > 0 and under.tint_full_depth > 0,
+            "underwater.breath_seconds, swim_speed and tint_full_depth must be above 0")
+    require_range("underwater.night_dim", under.night_dim, 0, 1)
+
+    require(0 < under.surface_max_seconds < under.breath_seconds, "underwater.surface_max_seconds must be above 0 and below breath_seconds")
+    require(config.sun.step_hours > 0 and config.sun.max_length >= 1, "sun.step_hours must be above 0 and sun.max_length at least 1")
+    require_range("sun.latitude_drop", config.sun.latitude_drop, 0, 1)
+
     view = config.relief
     require(view.hillshade_meters > 0, "relief.hillshade_meters must be above 0")
     require_range("relief.hillshade_strength", view.hillshade_strength, 0, 1)
