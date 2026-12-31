@@ -26,6 +26,7 @@ class PlayerConfig:
     swing_seconds: float = 0.35          # time between hits
     message_seconds: float = 3.0
     autosave_seconds: float = 60
+    max_climb_levels: int = 1            # taller steps up are cliffs
 
 @dataclass(frozen=True)
 class HealthConfig:
@@ -97,6 +98,20 @@ class WaterPlayConfig:
     flood_speed: float = 0.6     # applied on flooded ground
 
 @dataclass(frozen=True)
+class ReliefConfig:
+    hillshade_strength: float = 0.25   # 0-1, how strongly slopes are lit
+    hillshade_meters: float = 25.0     # rise per tile that gives full strength
+    shadow_brightness: float = 0.7     # 0-1, lower = darker shadow below ledges
+    shadow_px: int = 3                 # shadow width per level of height
+    face_px_per_level: int = 7         # cliff face height per level
+    face_max_px: int = 22              # tallest cliff face (under 32)
+    steep_meters: float = 15.0         # rise per tile that makes a step look rocky
+    steep_face_px: int = 10            # rock face height on steep steps
+    depth_bands: tuple[float, ...] = (2, 5, 20, 200)  # m, edges between water colors
+    # Brightness for each band, one more value than depth_bands
+    depth_shades: tuple[float, ...] = (1.3, 1.15, 1.0, 0.85, 0.7)
+
+@dataclass(frozen=True)
 class GameConfig:
     window: WindowConfig = WindowConfig()
     world_size: WorldSizeConfig = WorldSizeConfig()
@@ -107,6 +122,7 @@ class GameConfig:
     damage: DamageConfig = DamageConfig()
     items: ItemConfig = ItemConfig()
     water: WaterPlayConfig = WaterPlayConfig()
+    relief: ReliefConfig = ReliefConfig()
     debug: DebugConfig = DebugConfig()
 
 def validate(config: GameConfig) -> None:
@@ -122,6 +138,15 @@ def validate(config: GameConfig) -> None:
         require(value > 0, f"{name} must be above 0")
     require_range("health.regen_hunger_share", config.health.regen_hunger_share, 0, 1)
     require(config.items.campfire_light_tiles >= 0.5, "items.campfire_light_tiles must be at least 0.5")
+    view = config.relief
+    require(view.hillshade_meters > 0, "relief.hillshade_meters must be above 0")
+    require_range("relief.hillshade_strength", view.hillshade_strength, 0, 1)
+    require_range("relief.shadow_brightness", view.shadow_brightness, 0, 1)
+    require_range("relief.face_max_px", view.face_max_px, 8, 30)
+    require_range("relief.steep_face_px", view.steep_face_px, 8, 30)
+    require(list(view.depth_bands) == sorted(view.depth_bands), "relief.depth_bands must increase")
+    require(len(view.depth_shades) == len(view.depth_bands) + 1, "relief.depth_shades needs one more value than depth_bands")
+    require(config.player.max_climb_levels >= 1, "player.max_climb_levels must be at least 1")
 
 GAME: GameConfig = GameConfig()
 validate(GAME)

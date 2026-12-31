@@ -73,13 +73,17 @@ class World:
             return False
 
         climb : int = self._ground_height(new_pos, r) - self._ground_height(old_pos, r)
-        return climb <= 1  # step up 1 level automatically, never 2 or more
+        return climb <= GAME.player.max_climb_levels  # taller steps are cliffs
 
     def _ground_height(self, pos : pygame.Vector2, r : int):
         # The highest tile under any part of the player
         xs : range = range(int(pos.x - r) // BLOCK_SIZE, int(pos.x + r - 1) // BLOCK_SIZE + 1)
         ys : range = range(int(pos.y - r) // BLOCK_SIZE, int(pos.y + r - 1) // BLOCK_SIZE + 1)
         return max(self._map.get_height(x, y) for y in ys for x in xs)
+
+    def get_elevation(self, x: int, y: int) -> tuple[float, float]:
+        # (meters above sea level, rise from the tile up and to the left)
+        return self._map.get_elevation(x, y)
 
     def get_water(self, x: int, y: int) -> WaterInfo | None:
         return self._map.get_water(x, y)
@@ -239,6 +243,9 @@ class World:
             state = "frozen" if water.frozen else "swimming" if water.is_deep() else "wading"
             water_text = f"Water: {water.name()}, {water.depth:.1f} m, {state}"
 
+        meters, rise = self._map.get_elevation(tile_x, tile_y)
+        elevation_text = f"Elevation: {meters:.0f} m, slope: {rise:+.0f} m per tile"
+
         return [
             f"Chunk: {chunk_x}, {chunk_y}",
             f"Chunks loaded: {loaded} ({drawn} drawn)",
@@ -250,4 +257,5 @@ class World:
             f"Season: {season:.2f}, temp: {temp:.1f} C, rain: {rain:.0f} mm/yr",
             f"Biome: {biome}, moisture: {moisture:.0%}, fertility: {fertility:.0%}",
             water_text,
+            elevation_text,
         ]

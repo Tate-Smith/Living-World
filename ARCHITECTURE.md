@@ -65,7 +65,7 @@ tools/                   fingerprint.py, dump_values.py
     save_system.py       Reads and writes a save file
     world_library.py     Lists, creates, and deletes worlds
   render/                Map, sprites, minimap, weather, effects, slots,
-                         bars, placed objects, death screen
+                         bars, placed objects, death screen, relief
   ui/
     title_screen.py      Menus shown with no world loaded
     menus.py             Menu pages and game states

@@ -10,9 +10,10 @@ from game.world.plants import PLANTS
 from game.world.world_generator import ALL_TERRAINS
 from game.render.tileset import TileSet
 from typing import Callable
+from game.config.game import GAME
+from game.render.relief import brighten, slope_factor, depth_factor, draw_ledges
 
 CHUNK_PX: int = CHUNK_SIZE * BLOCK_SIZE  # width of a chunk in pixels
-EDGE: tuple[int, int, int] = (40, 30, 20)  # color of ledge edges
 BURNT_TINT: tuple[int, int, int] = (80, 65, 55)
 FRAME_MS = 250  # time per animation frame
 
@@ -102,21 +103,6 @@ class MapRenderer:
         h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
         return h >> 16
 
-    def _draw_edges(self, surface: pygame.Surface, grid: list, hx: int, hy: int) -> None:
-        # Dark lines where the neighbor is lower
-        rect = surface.get_rect()
-        h = grid[hy][hx]
-        drop = h - grid[hy + 1][hx]
-        if drop > 0:  # bottom edge, thicker for a bigger drop
-            thickness = 12 if drop > 1 else 4
-            surface.fill(EDGE, (rect.x, rect.bottom - thickness, BLOCK_SIZE, thickness))
-        if grid[hy - 1][hx] < h:
-            surface.fill(EDGE, (rect.x, rect.y, BLOCK_SIZE, 2))
-        if grid[hy][hx - 1] < h:
-            surface.fill(EDGE, (rect.x, rect.y, 2, BLOCK_SIZE))
-        if grid[hy][hx + 1] < h:
-            surface.fill(EDGE, (rect.right - 2, rect.y, 2, BLOCK_SIZE))
-
     def _render_chunk(self, chunk: Chunk) -> ChunkImage:
         # Draws a chunk once, and lists what must be redrawn each frame
         surface = pygame.Surface((CHUNK_PX, CHUNK_PX)).convert()
@@ -126,6 +112,7 @@ class MapRenderer:
         x0, y0 = chunk.get_origin()
         tiles, heights = chunk.get_tiles(), chunk.get_heights()
         plants = chunk.get_plants()
+        depths, rises = chunk.get_depths(), chunk.get_rises()
 
         for y in range(CHUNK_SIZE):
             for x in range(CHUNK_SIZE):
@@ -140,10 +127,15 @@ class MapRenderer:
                     plant = PLANTS[plants[y][x]]
                     sprites.append((rect.centerx, rect.bottom, self._tileset.plant(plant.get_name(), choice)))
 
+                # Open water is colored by depth, dry ground is lit by its slope
+                wet = name in WATER_NAMES
+                light = depth_factor(depths[y][x]) if wet else slope_factor(rises[y][x])
+                rocky = not wet and abs(rises[y][x]) >= GAME.relief.steep_meters
                 frames = []
                 for art in self._tileset.tile(name, choice, heights[hy][hx]):
                     frame = art.copy()  # copy, so the shared art isn't changed
-                    self._draw_edges(frame, heights, hx, hy)
+                    brighten(frame, light)
+                    draw_ledges(frame, heights, hx, hy, choice, rocky)
                     frames.append(frame)
 
                 if self._map.is_scarred(wx, wy):

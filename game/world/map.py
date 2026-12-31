@@ -57,6 +57,13 @@ class Map:
         chunk = self.get_chunk(x // CHUNK_SIZE, y // CHUNK_SIZE)
         return chunk.get_heights()[y % CHUNK_SIZE + 1][x % CHUNK_SIZE + 1]
 
+    def get_elevation(self, x: int, y: int) -> tuple[float, float]:
+        # (meters above sea level, rise from the tile up and to the left)
+        x, y = x % self._width, y % self._height
+        chunk = self.get_chunk(x // CHUNK_SIZE, y // CHUNK_SIZE)
+        lx, ly = x % CHUNK_SIZE, y % CHUNK_SIZE
+        return chunk.get_elevations()[ly][lx], chunk.get_rises()[ly][lx]
+
     def get_plant(self, x: int, y: int):
         x, y = x % self._width, y % self._height
         chunk = self.get_chunk(x // CHUNK_SIZE, y // CHUNK_SIZE)
@@ -118,7 +125,7 @@ class Map:
 
         # Every tile in the chunk, plus one extra on each side for ledge edges
         xs, ys = np.meshgrid(np.arange(x0 - 1, x0 + CHUNK_SIZE + 1), np.arange(y0 - 1, y0 + CHUNK_SIZE + 1))
-        ids, heights, plants, kinds, depths = generate(xs, ys, self._width, self._height, self._seed)
+        ids, heights, plants, kinds, depths, ground = generate(xs, ys, self._width, self._height, self._seed)
 
         # Trim the border, then turn ids into Terrain objects
         tiles = [[TERRAINS[i] for i in row] for row in ids[1:-1, 1:-1].tolist()]
@@ -137,8 +144,10 @@ class Map:
                 if spot in self._cleared:
                     # +1 because plants still has its border here
                     plants[y + 1, x + 1] = 0 if spot in self._burnt else self._stage(self._cleared[spot])
-        return Chunk(x0, y0, tiles, heights.tolist(), plants[1:-1, 1:-1].tolist(), kinds[1:-1, 1:-1].tolist(), depths[1:-1, 1:-1].tolist())
-
+        # Rise from the tile up and to the left, used for slope lighting
+        rises = ground[1:-1, 1:-1] - ground[:-2, :-2]
+        return Chunk(x0, y0, tiles, heights.tolist(), plants[1:-1, 1:-1].tolist(), kinds[1:-1, 1:-1].tolist(),
+                     depths[1:-1, 1:-1].tolist(), ground[1:-1, 1:-1].tolist(), rises.tolist())
     # ---------- Storm damage and fire ----------
 
     def damage(self, x: float, y: float, radius: int, level: int) -> None:

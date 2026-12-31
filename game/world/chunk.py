@@ -3,7 +3,8 @@
 import pygame
 
 class Chunk:
-    def __init__(self, x0: int, y0: int, tiles: list, heights: list, plants: list, water_kinds: list, depths: list) -> None:
+    def __init__(self, x0: int, y0: int, tiles: list, heights: list, plants: list, water_kinds: list, depths: list,
+                 elevations: list, rises: list) -> None:
         self._x0: int = x0  # world position of the top-left tile
         self._y0: int = y0
         self._tiles: list = tiles
@@ -11,6 +12,8 @@ class Chunk:
         self._plants: list = plants    # plant ids
         self._water_kinds: list = water_kinds
         self._depths: list = depths    # water depth in meters
+        self._elevations: list = elevations  # surface height in meters
+        self._rises: list = rises            # meters above the up-left neighbor
         self._loaded_at: int = pygame.time.get_ticks()
         # Notes for whoever draws this chunk
         self._redraw: int = 0       # 0 = no change, 1 = redraw soon, 2 = redraw now
@@ -55,3 +58,9 @@ class Chunk:
         # Called after a full redraw
         self._redraw = 0
         self._new_burns.clear()
+
+    def get_elevations(self) -> list:
+        return self._elevations
+
+    def get_rises(self) -> list:
+        return self._rises

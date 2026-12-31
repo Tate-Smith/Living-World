@@ -67,8 +67,9 @@ def generate(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: i
 
     ids, plants = apply_biomes(ids, elev, *where)
     plants = place_minerals(*where, ids, plants, ALL_TERRAINS)
-    heights = (np.maximum(surface, 0) // active().elevation.level_meters).astype(int)
-    return ids, heights, plants, kinds, depths
+    ground = np.maximum(surface, 0)  # meters; the sea's surface counts as 0
+    heights = (ground // active().elevation.level_meters).astype(int)
+    return ids, heights, plants, kinds, depths, ground
 
 def biome_info(x: int, y: int, world_w: int, world_h: int, seed: int):
     # (biome name, moisture, fertility) for one tile, for the debug overlay
