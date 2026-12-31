@@ -8,6 +8,7 @@ from game.entities.animal import offset_to
 from game.render.tileset import PLANT_FOLDER, PLANT_SCALE
 from game.world.placed import PlacedObject
 from game.config.game import GAME
+from game.render.lighting import LightMask
 
 LIGHT_RADIUS = int(GAME.items.campfire_light_tiles * BLOCK_SIZE)
 FLAME_MS = 200
@@ -16,22 +17,14 @@ def _load(name: str) -> pygame.Surface:
     art = pygame.image.load(os.path.join(PLANT_FOLDER, f"{name}.png")).convert_alpha()
     return pygame.transform.scale_by(art, PLANT_SCALE)
 
-def _make_glow() -> pygame.Surface:
-    # Circles from the dim edge to the bright middle
-    glow = pygame.Surface((LIGHT_RADIUS * 2, LIGHT_RADIUS * 2))
-    for radius in range(LIGHT_RADIUS, 0, -4):
-        share = min(1.0, (1 - radius / LIGHT_RADIUS) * 1.6)
-        color = [int(c * share) for c in (255, 225, 180)]
-        pygame.draw.circle(glow, color, (LIGHT_RADIUS, LIGHT_RADIUS), radius)
-    return glow
-
 class PlacedView:
     def __init__(self) -> None:
         self._art: dict[str, list[pygame.Surface]] = {
             "campfire": [_load("campfire_0"), _load("campfire_1")],
             "chest": [_load("chest")],
+            "torch": [_load("torch_0"), _load("torch_1")],
         }
-        self._glow: pygame.Surface = _make_glow()
+        self._mask: LightMask = LightMask()
 
     def _place(self, screen: pygame.Surface, camera: Camera, item: PlacedObject) -> pygame.Vector2:
         middle = pygame.Vector2(screen.get_rect().center)
@@ -52,14 +45,11 @@ class PlacedView:
                 found.append((rect.bottom, image, rect))
         return found
 
-    def draw_night(self, screen: pygame.Surface, camera: Camera,
-                   items: list[PlacedObject], tint: tuple) -> None:
-        # Build the darkness, brighten it around fires, then apply it once
-        shade = pygame.Surface(screen.get_size())
-        shade.fill(tint)
-        for item in items:
-            if item.kind == "campfire":
-                place = self._place(screen, camera, item)
-                spot = self._glow.get_rect(center=(int(place.x), int(place.y)))
-                shade.blit(self._glow, spot, special_flags=pygame.BLEND_RGB_MAX)
-        screen.blit(shade, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+    def lights(self, screen: pygame.Surface, camera: Camera, items: list[PlacedObject]) -> list:
+        # (screen position, radius, color) for every placed fire and torch
+        kinds = {"campfire": (LIGHT_RADIUS, (255, 225, 180)),
+                 "torch": (int(GAME.light.torch_tiles * BLOCK_SIZE), GAME.light.torch_color)}
+        return [(self._place(screen, camera, item), *kinds[item.kind]) for item in items if item.kind in kinds]
+
+    def draw_dark(self, screen: pygame.Surface, tint: tuple, lights: list) -> None:
+        self._mask.apply(screen, tint, lights)

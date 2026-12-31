@@ -29,3 +29,4 @@ Run it from the repository root.
 | F5 | Save |
 | F11 | Fullscreen |
 | C | Debug view |
+|E | enter or leave caves |

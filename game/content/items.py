@@ -32,6 +32,7 @@ _ALL_ITEMS: tuple[Item, ...] = (
     Item("sand", "Sand", "Loose, dry grains.", RAW),
     Item("planks", "Wooden Planks", "Sawn wood for building.", CRAFT),
     Item("sticks", "Sticks", "Handy for tool handles.", CRAFT),
+    Item("torch", "Torch", "Hold it to see, or right-click to place.", MISC),
     Item("campfire", "Campfire", "Right-click to place. Lights up the night.", MISC),
     Item("chest", "Storage Chest", "Right-click to place.", MISC),
 )

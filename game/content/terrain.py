@@ -67,6 +67,14 @@ LAKEBED = Terrain("lakebed", (110, 95, 70))
 RIVER_GRAVEL = Terrain("river gravel", (140, 130, 115))
 SHORE_WALL = Terrain("shore wall", (75, 60, 45), solid=True, flat=True)
 
+# Caves (see caves.py)
+CAVE_FLOOR = Terrain("cave floor", (125, 110, 90))
+CAVE_WALL = Terrain("cave wall", (60, 50, 40), solid=True, flat=True)
+GRANITE_FLOOR = Terrain("granite floor", (115, 115, 120))
+GRANITE_WALL = Terrain("granite wall", (55, 55, 62), solid=True, flat=True)
+BASALT_FLOOR = Terrain("basalt floor", (80, 72, 75))
+BASALT_WALL = Terrain("basalt wall", (32, 28, 34), solid=True, flat=True)
+
 # Built from the flags, so a new terrain joins the right groups by itself
 _ALL: list[Terrain] = [value for value in list(globals().values()) if isinstance(value, Terrain)]
 WATER_NAMES: tuple[str, ...] = tuple(t.get_name() for t in _ALL if t.is_water())

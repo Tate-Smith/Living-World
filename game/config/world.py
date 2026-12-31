@@ -74,6 +74,17 @@ class SeabedConfig:
     floor_level_meters: float = 10.0   # m per ledge level under water
 
 @dataclass(frozen=True)
+class CaveConfig:
+    tunnel_size: int = 64              # tiles across the noise that shapes tunnels
+    tunnel_width: float = 0.035        # 0-0.2, higher = wider tunnels
+    chamber_size: int = 48             # tiles across chambers
+    chamber_threshold: float = 0.70    # 0-1, higher = fewer chambers
+    entrance_spacing: int = 72         # tiles, at most one entrance per square this big
+    entrance_chance: float = 0.8       # 0-1
+    ore_threshold: float = 0.62        # 0-1, lower = more ore deposits
+    ore_share: float = 0.22            # share of wall-side tiles in a deposit with ore
+
+@dataclass(frozen=True)
 class WorldConfig:
     climate: ClimateConfig = ClimateConfig()
     elevation: ElevationConfig = ElevationConfig()
@@ -82,6 +93,7 @@ class WorldConfig:
     soil: SoilConfig = SoilConfig()
     minerals: MineralConfig = MineralConfig()
     seabed: SeabedConfig = SeabedConfig()
+    caves: CaveConfig = CaveConfig()
 
 def validate(config: WorldConfig) -> None:
     c, e, w = config.climate, config.elevation, config.water
@@ -119,6 +131,13 @@ def validate(config: WorldConfig) -> None:
     require_range("seabed.outcrop_threshold", seabed.outcrop_threshold, 0, 1)
     require(seabed.outcrop_size > 0, "seabed.outcrop_size must be above 0")
     require(seabed.floor_level_meters > 0, "seabed.floor_level_meters must be above 0")
+
+    caves = config.caves
+    require_range("caves.tunnel_width", caves.tunnel_width, 0.01, 0.2)
+    require(caves.tunnel_size > 0 and caves.chamber_size > 0, "cave sizes must be above 0")
+    require(caves.entrance_spacing >= 32, "caves.entrance_spacing must be at least 32")
+    for name in ("chamber_threshold", "entrance_chance", "ore_threshold", "ore_share"):
+        require_range(f"caves.{name}", getattr(caves, name), 0, 1)
 
 DEFAULTS: WorldConfig = WorldConfig()
 validate(DEFAULTS)  # a typo above stops the game at startup

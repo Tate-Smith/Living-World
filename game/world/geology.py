@@ -148,17 +148,19 @@ def rock_types(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed:
     volcanic = (q < 0.6) | (rift > 0.35) | (continent < 0.46)  # or sea floor
     return np.where(volcanic, BASALT, rock)
 
+# The rock each ore forms in
+ORE_HOSTS: dict[int, tuple[int, ...]] = {COAL: (SANDSTONE,), IRON: (LIMESTONE, SANDSTONE),
+                                         COPPER: (BASALT, GRANITE), GOLD: (METAMORPHIC, GRANITE)}
+
 def ores(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: int, rock: np.ndarray):
     # Which ore deposit is in each tile. Each ore only forms in certain rock.
     result = np.zeros(xs.shape, dtype=int)
     g = active().geology
-    rules = [(COAL, [SANDSTONE], g.coal_threshold), (IRON, [LIMESTONE, SANDSTONE], g.iron_threshold),
-             (COPPER, [BASALT, GRANITE], g.copper_threshold), (GOLD, [METAMORPHIC, GRANITE], g.gold_threshold)]
-    for ore, hosts, threshold in rules:
+    thresholds = (g.coal_threshold, g.iron_threshold, g.copper_threshold, g.gold_threshold)
+    for (ore, hosts), threshold in zip(ORE_HOSTS.items(), thresholds):
         # Each ore has its own noise, and deposits are the highest patches
         n = noise_layer(xs, ys, world_w, world_h, 48, seed + 800 + ore * 10, 2)
         result = np.where((n > threshold) & np.isin(rock, hosts), ore, result)
-    return result
     return result
 
 def geology_at(x: int, y: int, world_w: int, world_h: int, seed: int):

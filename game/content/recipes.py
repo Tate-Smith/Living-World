@@ -23,6 +23,7 @@ RECIPES: tuple[Recipe, ...] = (
     _tool("axe", 2),
     _tool("pickaxe", 3),
     _tool("shovel", 1),
+    Recipe("torch", 2, ((("sticks", 1),), (("fiber", 2),))),
     Recipe("campfire", 1, ((("wood", 4),), (("stone", 3),), (("coal", 1),))),
     Recipe("chest", 1, ((("planks", 8),),)),
 )

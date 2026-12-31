@@ -138,6 +138,14 @@ class SunConfig:
     max_length: float = 4.0      # longest shadows, near sunrise and sunset
 
 @dataclass(frozen=True)
+class LightConfig:
+    torch_tiles: float = 5.0             # held or placed
+    torch_color: tuple[int, int, int] = (255, 205, 140)
+    cave_tint: tuple[int, int, int] = (6, 6, 10)   # how dark unlit caves are
+    cave_player_tiles: float = 2.5       # faint light around you with no torch
+    cave_player_color: tuple[int, int, int] = (100, 100, 110)
+
+@dataclass(frozen=True)
 class GameConfig:
     window: WindowConfig = WindowConfig()
     world_size: WorldSizeConfig = WorldSizeConfig()
@@ -151,6 +159,7 @@ class GameConfig:
     relief: ReliefConfig = ReliefConfig()
     underwater: UnderwaterConfig = UnderwaterConfig()
     sun: SunConfig = SunConfig()
+    light: LightConfig = LightConfig()
     debug: DebugConfig = DebugConfig()
 
 def validate(config: GameConfig) -> None:
@@ -169,12 +178,15 @@ def validate(config: GameConfig) -> None:
 
     under = config.underwater
     require(under.breath_seconds > 0 and under.swim_speed > 0 and under.tint_full_depth > 0,
-            "underwater.breath_seconds, swim_speed and tint_full_depth must be above 0")
+        "underwater.breath_seconds, swim_speed and tint_full_depth must be above 0")
     require_range("underwater.night_dim", under.night_dim, 0, 1)
 
     require(0 < under.surface_max_seconds < under.breath_seconds, "underwater.surface_max_seconds must be above 0 and below breath_seconds")
     require(config.sun.step_hours > 0 and config.sun.max_length >= 1, "sun.step_hours must be above 0 and sun.max_length at least 1")
     require_range("sun.latitude_drop", config.sun.latitude_drop, 0, 1)
+
+    require(config.light.torch_tiles >= 0.5 and config.light.cave_player_tiles >= 0,
+        "light.torch_tiles must be at least 0.5 and cave_player_tiles can't be negative")
 
     view = config.relief
     require(view.hillshade_meters > 0, "relief.hillshade_meters must be above 0")

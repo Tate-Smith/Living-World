@@ -49,7 +49,8 @@ from game.config.game import GAME
 from game.config.simulation import SIM
 from game.core.profiler import FrameProfiler
 from game.player.diving import Diving
-from game.world.layers import SURFACE
+from game.world.layers import SURFACE, UNDERWATER, CAVES
+from game.player.passages import Passages
 from game.render.underwater_view import UnderwaterView
 
 YEAR_SECONDS = SIM.time.year_seconds
@@ -121,11 +122,16 @@ class Game:
         self._chest_screen: ChestScreen = ChestScreen(self._inventory, self._painter)
         self._furniture.on_open = self._open_chest
         self._placed_view: PlacedView = PlacedView()
-        self._interaction: InteractionSystem = InteractionSystem([Scavenger(self._animals, self._inventory, self._drops), self._harvester,
-             self._digger, self._furniture])
-        self._underwater_interaction: InteractionSystem = InteractionSystem([self._harvester])
-        self._interaction_view: InteractionView = InteractionView()
         self._diving: Diving = Diving(self._world, self._player, self._drops)
+        passages = Passages(self._world, self._player, self._diving.set_layer)
+        # What you can interact with depends on the layer you're on
+        self._interactions: dict[str, InteractionSystem] = {
+            SURFACE: InteractionSystem([Scavenger(self._animals, self._inventory, self._drops), self._harvester,
+                                        self._digger, self._furniture, passages]),
+            UNDERWATER: InteractionSystem([self._harvester]),
+            CAVES: InteractionSystem([self._harvester, self._furniture, passages]),
+        }
+        self._interaction_view: InteractionView = InteractionView()
         self._underwater_view: UnderwaterView = UnderwaterView()
 
         # Survival
@@ -173,6 +179,7 @@ class Game:
             "world_config": world_config_state(),
             "layer": self._world.get_layer(),
             "underwater": self._world.get_underwater_state(),
+            "caves": self._world.get_cave_state(),
         })
 
     def _load_game(self, data: dict) -> None:
@@ -193,6 +200,7 @@ class Game:
             ("weather", self._weather.load_state),
             ("fires", self._fires.load_state),
             ("underwater", self._world.load_underwater_state),
+            ("caves", self._world.load_cave_state),
         )
         for key, load_state in loaders:
             if key in data:
@@ -460,8 +468,7 @@ class Game:
         if pygame.mouse.get_focused():  # only if the mouse is over the window
             # Screen position + camera offset = world position
             cursor = pygame.Vector2(pygame.mouse.get_pos()) + self._camera.get_offset()
-        system = self._underwater_interaction if self._diving.is_underwater() else self._interaction
-        return system.find(self._player.get_position(), cursor)
+        return self._interactions[self._world.get_layer()].find(self._player.get_position(), cursor)
 
     def _make_solid(self) -> None:
         # Marks every screen pixel solid, so see-through images and text
@@ -485,7 +492,8 @@ class Game:
         if surfaced:
             self._say(surfaced)
         under = self._diving.is_underwater()
-        slow = 1.0 if under else self._weather.get_speed_factor()  # storms don't reach down here
+        below = self._world.get_layer() != SURFACE  # underwater or in a cave
+        slow = 1.0 if below else self._weather.get_speed_factor()  # storms don't reach down here
         self._controller.handle_input(dt * slow * boost, self._world)
         moved = self._player.get_position() != before
         sprinting = boost > 1.0 and moved
@@ -503,7 +511,7 @@ class Game:
         # Weather and storms
         self._weather.update(dt, tile.x, tile.y, self._season)
         pull = pygame.Vector2(self._weather.get_pull(tile.x, tile.y))
-        if not under and pull.length_squared() > 0:
+        if not below and pull.length_squared() > 0:
             self._player.move(pull / GAME.player.speed, dt, self._world)
         self._damage_timer -= dt
         if self._damage_timer <= 0:  # storm damage a few times a second
@@ -524,14 +532,14 @@ class Game:
         self._world.update(self._screen.get_size(), self._camera)
 
         # Animals, then the clock
-        if not under:  # surface wildlife waits while you're below
+        if not below:  # surface wildlife waits while you're below
             self._animals.update(dt, self._player.get_position(), self._world, self._fires.get_fires(), self._weather,
                                  self._season, self._time.is_night())
         self._season = (self._season + dt / YEAR_SECONDS) % 1
         self._time.update(dt)
 
         # Survival
-        if not under:
+        if not below:
             self._hazards.update(dt, self._player.get_position(), self._vitals, self._weather, self._fires, self._animals)
         campfire = not under and self._near_campfire()
         self._vitals.update(dt, moved, sprinting, self._cooldown > 0, campfire, under)
@@ -576,7 +584,35 @@ class Game:
         self._make_solid()  # for dropped items, HUD and menus
         self._drops.draw(self._screen, self._camera, self._painter)
 
+    def _held_light(self) -> list:
+        # A torch in your hand lights the way
+        stack = self._inventory.get_selected()
+        if stack is None or stack.item_id != "torch":
+            return []
+        spot = self._camera.apply(self._player.get_position())
+        return [(spot, int(GAME.light.torch_tiles * BLOCK_SIZE), GAME.light.torch_color)]
+
+    def _draw_cave(self) -> None:
+        self._screen.fill("black")
+        self._world.draw(self._screen, self._camera)
+        self._make_solid()  # for see-through sprites
+        feet = self._camera.apply(self._player.get_position()).y + 8
+        objects = self._world.get_placed().all()
+        sprites = self._placed_view.get_drawables(self._screen, self._camera, objects)
+        self._world.draw_tall(self._screen, self._camera, feet, self._player.draw, sprites, self._effects.shake_offset)
+        self._effects.draw(self._screen, self._camera)
+        own = (self._camera.apply(self._player.get_position()), int(GAME.light.cave_player_tiles * BLOCK_SIZE),
+               GAME.light.cave_player_color)
+        lights = (self._world.visible_lights(self._screen.get_size(), self._camera)
+                  + self._placed_view.lights(self._screen, self._camera, objects) + self._held_light() + [own])
+        self._placed_view.draw_dark(self._screen, GAME.light.cave_tint, lights)
+        self._make_solid()  # for dropped items, HUD and menus
+        self._drops.draw(self._screen, self._camera, self._painter)
+
     def _draw_world(self) -> None:
+        if self._world.get_layer() == CAVES:
+            self._draw_cave()
+            return
         if self._diving.is_underwater():
             self._draw_underwater()
             return
@@ -592,7 +628,8 @@ class Game:
         self._effects.draw(self._screen, self._camera)
         self._weather_view.draw(self._screen, self._camera, self._weather, self._dt)
         if self._time.get_darkness() > 0:  # night, drawn under the fires so they glow
-            self._placed_view.draw_night(self._screen, self._camera, objects, self._time.get_tint())
+            lights = self._placed_view.lights(self._screen, self._camera, objects) + self._held_light()
+            self._placed_view.draw_dark(self._screen, self._time.get_tint(), lights)
         self._weather_view.draw_fires(self._screen, self._camera, self._fires.get_fires())
         self._make_solid()  # for dropped items, HUD and menus
         self._drops.draw(self._screen, self._camera, self._painter)

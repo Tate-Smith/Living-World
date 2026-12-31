@@ -21,20 +21,24 @@ from typing import Callable
 from game.world.placed import PlacedObjects
 from game.config.game import GAME
 from game.world.water import WaterInfo
-from game.world.layers import SURFACE, UNDERWATER
+from game.world.layers import SURFACE, UNDERWATER, CAVES
+from game.world.cave_generator import generate_surface, generate_caves, entrances_near
 from game.world.seabed import generate_underwater
 
 class World:
     def __init__(self, seed=42):
         self._seed = seed  # remembered so other methods can use it
         # One Map per layer. A layer's chunks only exist while you're on it.
-        self._surface: Map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed)
+        self._surface: Map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed, generate_surface)
         self._under: Map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed, generate_underwater)
+        self._caves: Map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed, generate_caves)
+        self._maps: dict[str, Map] = {SURFACE: self._surface, UNDERWATER: self._under, CAVES: self._caves}
         self._placed: PlacedObjects = PlacedObjects()
         surface_view = MapRenderer(self._surface)
         # 25 is the height that leaves tile art at normal brightness
         under_view = MapRenderer(self._under, surface_view.get_tileset(), shade_level=25)
-        self._renderers: dict[str, MapRenderer] = {SURFACE: surface_view, UNDERWATER: under_view}
+        cave_view = MapRenderer(self._caves, surface_view.get_tileset(), shade_level=25)
+        self._renderers: dict[str, MapRenderer] = {SURFACE: surface_view, UNDERWATER: under_view, CAVES: cave_view}
         self._layer: str = SURFACE
         self._map: Map = self._surface            # the layer you're on
         self._renderer: MapRenderer = surface_view
@@ -50,7 +54,8 @@ class World:
         self._renderer.clear()
         self._map.unload_except(set())  # changes are kept, only chunks are freed
         self._layer = layer
-        self._map = self._under if layer == UNDERWATER else self._surface
+        self._map = self._maps[layer]
+        self._placed.set_layer(layer)
         self._renderer = self._renderers[layer]
 
     def get_surface_water(self, x: int, y: int) -> WaterInfo | None:
@@ -107,7 +112,7 @@ class World:
         if self.collides(new_pos, r) and not self.collides(old_pos, r):
             return False
 
-        if self._layer == UNDERWATER:
+        if self._layer != SURFACE:  # you swim over ledges, and cave floors are flat
             return not self.collides(new_pos, r) or self.collides(old_pos, r)  # you swim over ledges
 
         climb : int = self._ground_height(new_pos, r) - self._ground_height(old_pos, r)
@@ -144,7 +149,7 @@ class World:
         xs : range = range(int(pos.x - r) // BLOCK_SIZE, int(pos.x + r - 1) // BLOCK_SIZE + 1)
         ys : range = range(int(pos.y - r) // BLOCK_SIZE, int(pos.y + r - 1) // BLOCK_SIZE + 1)
 
-        if self._layer == SURFACE and self._placed.blocks(xs, ys):
+        if self._placed.blocks(xs, ys):
             return True
 
         tiles = (self._map.get_tile(x, y) for y in ys for x in xs)
@@ -217,7 +222,8 @@ class World:
             return self._growth.rate(tile_x, tile_y, x, y, wetness)
 
         self._surface.heal(elapsed, rate_for)
-        self._under.heal(elapsed, lambda tile_x, tile_y: 1.0)  # steady under water
+        for below in (self._under, self._caves):
+            below.heal(elapsed, lambda tile_x, tile_y: 1.0)  # steady away from the weather
 
     def is_sapling(self, x: int, y: int) -> bool:
         return self._map.is_sapling(x, y)
@@ -244,6 +250,21 @@ class World:
 
     def get_height(self, x: int, y: int):
         return self._map.get_height(x, y)
+
+    # ---------- Caves ----------
+
+    def get_cave_state(self) -> dict:
+        return self._caves.get_state()
+
+    def load_cave_state(self, state: dict) -> None:
+        self._caves.load_state(state)
+
+    def nearest_entrance(self, x: int, y: int) -> tuple[int, int] | None:
+        # (east, north) tiles to the closest cave entrance within about two cells
+        spots = entrances_near(np.array([x]), np.array([y]), WORLD_WIDTH, WORLD_HEIGHT, self._seed, reach=144)
+        offsets = [((ex - x + WORLD_WIDTH // 2) % WORLD_WIDTH - WORLD_WIDTH // 2,
+                    y - ey if abs(y - ey) <= WORLD_HEIGHT // 2 else (y - ey) % WORLD_HEIGHT) for ex, ey in spots]
+        return min(offsets, key=lambda o: o[0] ** 2 + o[1] ** 2, default=None)
 
     # ---------- Debug ----------
 
@@ -293,6 +314,9 @@ class World:
         meters, steepness = self._map.get_elevation(tile_x, tile_y)
         elevation_text = f"Elevation: {meters:.0f} m, slope: {steepness:.0f} m per tile"
 
+        near = self.nearest_entrance(tile_x, tile_y)
+        entrance_text = f"Cave entrance: {near[0]} east, {near[1]} north" if near else "Cave entrance: none near"
+
         return [
             f"Chunk: {chunk_x}, {chunk_y}",
             f"Chunks loaded: {loaded} ({drawn} drawn)",
@@ -305,4 +329,5 @@ class World:
             f"Biome: {biome}, moisture: {moisture:.0%}, fertility: {fertility:.0%}",
             water_text,
             elevation_text,
+            entrance_text,
         ]

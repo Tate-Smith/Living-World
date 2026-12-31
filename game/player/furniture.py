@@ -53,7 +53,9 @@ class Furniture:
         for item in self._world.get_placed().all():
             if offset_to(position, item.center()).length() > reach:
                 continue
-            if has_axe and item.is_empty():
+            if item.kind == "torch":  # picked up by hand
+                found.append(Target(item.center(), "Pick up Torch", lambda item=item: self._pick_up(item), priority=3))
+            elif has_axe and item.is_empty():
                 found.append(Target(item.center(), f"Pick up {display_name(item.kind)}",
                                     lambda item=item: self._pick_up(item), priority=3))
             elif has_axe:  # only chests can hold items

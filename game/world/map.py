@@ -147,6 +147,9 @@ class Map:
         for y in range(CHUNK_SIZE):
             for x in range(CHUNK_SIZE):
                 spot = (x0 + x, y0 + y)
+                made = PLANTS[plants[y + 1, x + 1]]
+                if made and made.is_scenery():
+                    continue  # old damage never hides entrances or lights
                 if spot in self._planted:
                     plants[y + 1, x + 1] = self._planted[spot]
                 if spot in self._cleared:

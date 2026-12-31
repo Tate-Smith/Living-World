@@ -2,3 +2,4 @@
 
 SURFACE: str = "surface"
 UNDERWATER: str = "underwater"
+CAVES: str = "caves"

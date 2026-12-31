@@ -14,12 +14,13 @@ from game.world.minerals import place_minerals
 from game.config.world import active
 from game.world.water import water_layers
 from game.content.floors import FLOOR_TERRAINS
+from game.content.caves import CAVE_TERRAINS
 
 # The ground for each biome, in the same order as BIOME_NAMES
 BIOME_GROUND = [b.get_ground() for b in BIOMES]
 FIRST_BIOME = len(TERRAINS) + 3  # they go after lake, river and ice
 # Saves and images use these positions, so add new groups at the end
-ALL_TERRAINS = TERRAINS + [LAKE, RIVER, ICE] + BIOME_GROUND + FLOOR_TERRAINS
+ALL_TERRAINS = TERRAINS + [LAKE, RIVER, ICE] + BIOME_GROUND + FLOOR_TERRAINS + CAVE_TERRAINS
 
 def ragged_biome(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: int, temp: np.ndarray, ground: dict):
     # Nudges temperature and moisture with noise, so borders aren't straight

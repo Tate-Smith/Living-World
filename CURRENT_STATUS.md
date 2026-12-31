@@ -44,6 +44,7 @@ Phase 2 Is complete
 - Snow, wetness, flooding, vegetation recovery, and wildfire.
 - Day/night and seasons.
 - Water has kind, depth and frozen state, with wading and swimming.
+- Caves with entrances, ore and torches
 
 ### Persistence
 - One save file per world in `saves/worlds/`; settings in `saves/settings.json`.
