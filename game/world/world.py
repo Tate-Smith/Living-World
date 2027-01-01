@@ -22,8 +22,9 @@ from game.world.placed import PlacedObjects
 from game.config.game import GAME
 from game.world.water import WaterInfo
 from game.world.layers import SURFACE, UNDERWATER, CAVES
-from game.world.cave_generator import generate_surface, generate_caves, entrances_near
+from game.world.cave_generator import generate_surface, generate_caves, entrances_near, layout, depth_field, POOL_WATER, POOL_LAVA
 from game.world.seabed import generate_underwater
+from game.content.caves import FLOOR_FOR_WALL
 
 class World:
     def __init__(self, seed=42):
@@ -112,7 +113,7 @@ class World:
         if self.collides(new_pos, r) and not self.collides(old_pos, r):
             return False
 
-        if self._layer != SURFACE:  # you swim over ledges, and cave floors are flat
+        if self._layer == UNDERWATER:  # you swim over ledges
             return not self.collides(new_pos, r) or self.collides(old_pos, r)  # you swim over ledges
 
         climb : int = self._ground_height(new_pos, r) - self._ground_height(old_pos, r)
@@ -175,13 +176,13 @@ class World:
 
         # Ground cover (one tile or shorter) always goes underneath the player
         for foot, image, rect in plants:
-            if rect.height <= BLOCK_SIZE:
+            if rect.height <= BLOCK_SIZE or foot == float("-inf"):
                 screen.blit(image, rect)
 
         # Taller plants are in front only if their base is below your feet
         drawn = False
         for foot, image, rect in plants:
-            if rect.height > BLOCK_SIZE:
+            if rect.height > BLOCK_SIZE and foot != float("-inf"):
                 if not drawn and foot > feet:
                     draw_player(screen, camera)
                     drawn = True
@@ -259,11 +260,47 @@ class World:
     def load_cave_state(self, state: dict) -> None:
         self._caves.load_state(state)
 
+    def is_wall(self, x: int, y: int) -> bool:
+        return self._layer == CAVES and self._map.get_tile(x, y).is_wall()
+
+    def is_solid_tile(self, x: int, y: int) -> bool:
+        return self._map.get_tile(x, y).get_solid()
+
+    def mine_wall(self, x: int, y: int) -> None:
+        floor = FLOOR_FOR_WALL.get(self._map.get_tile(x, y).get_name())
+        if floor:
+            self._caves.set(x, y, floor)
+
+    def cave_depth(self, x: int, y: int) -> float:
+        # Meters below ground
+        xs, ys = np.array([x]), np.array([y])
+        return float(depth_field(xs, ys, WORLD_WIDTH, WORLD_HEIGHT, self._seed)[0])
+
+    def cave_edit_count(self) -> int:
+        return self._caves.edit_count()
+
+    def cave_map(self, left: int, top: int, size: int) -> np.ndarray:
+        # (size, size, 3) colors for the underground minimap, one per tile
+        xs, ys = np.meshgrid(np.arange(left, left + size), np.arange(top, top + size))
+        open_tiles, _, _, liquid, _ = layout(xs, ys, WORLD_WIDTH, WORLD_HEIGHT, self._seed)
+        colors = np.where(open_tiles[..., None], (140, 125, 105), (30, 26, 22))
+        colors[liquid == POOL_WATER] = (45, 110, 200)
+        colors[liquid == POOL_LAVA] = (240, 110, 30)
+        for x, y in self._caves.get_edits():  # walls you've mined
+            column, row = (x - left) % WORLD_WIDTH, (y - top) % WORLD_HEIGHT
+            if column < size and row < size:
+                colors[row, column] = (140, 125, 105)
+        for x, y, _ in entrances_near(xs, ys, WORLD_WIDTH, WORLD_HEIGHT, self._seed):
+            column, row = (x - left) % WORLD_WIDTH, (y - top) % WORLD_HEIGHT
+            if 1 <= column < size - 2 and 1 <= row < size - 2:
+                colors[row - 1:row + 3, column - 1:column + 3] = (255, 255, 255)  # a way out
+        return colors.astype(np.uint8)
+
     def nearest_entrance(self, x: int, y: int) -> tuple[int, int] | None:
         # (east, north) tiles to the closest cave entrance within about two cells
         spots = entrances_near(np.array([x]), np.array([y]), WORLD_WIDTH, WORLD_HEIGHT, self._seed, reach=144)
         offsets = [((ex - x + WORLD_WIDTH // 2) % WORLD_WIDTH - WORLD_WIDTH // 2,
-                    y - ey if abs(y - ey) <= WORLD_HEIGHT // 2 else (y - ey) % WORLD_HEIGHT) for ex, ey in spots]
+                    y - ey if abs(y - ey) <= WORLD_HEIGHT // 2 else (y - ey) % WORLD_HEIGHT) for ex, ey, _ in spots]
         return min(offsets, key=lambda o: o[0] ** 2 + o[1] ** 2, default=None)
 
     # ---------- Debug ----------

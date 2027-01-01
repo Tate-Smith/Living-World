@@ -47,6 +47,17 @@ def lake_levels(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed
             level = np.maximum(level, water["level"][(y0 + dy) % GRID, (x0 + dx) % GRID])
     return level
 
+def lake_rim(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: int) -> np.ndarray:
+    # The highest lake surface one coarse cell further out than lake_levels looks
+    water = water_map(world_w, world_h, seed)
+    gx, gy = np.mod(xs, world_w) * GRID / world_w, np.mod(ys, world_h) * GRID / world_h
+    x0, y0 = np.floor(gx).astype(int), np.floor(gy).astype(int)
+    rim = np.full(xs.shape, -1e9)
+    for dx in range(-1, 3):
+        for dy in range(-1, 3):
+            rim = np.maximum(rim, water["level"][(y0 + dy) % GRID, (x0 + dx) % GRID])
+    return rim
+
 def inland(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: int):
     # True where there's no ocean nearby
     water = water_map(world_w, world_h, seed)

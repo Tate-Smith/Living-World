@@ -70,9 +70,8 @@ class MapRenderer:
                 image = self._images.get(self._map.wrap_chunk(cx, cy))
                 if image is None:
                     continue
-                for x, y, plant in image.lights:
-                    spot = (cx * CHUNK_PX - ox + x, cy * CHUNK_PX - oy + y)
-                    found.append((spot, int(plant.get_light_tiles() * BLOCK_SIZE), plant.get_light()))
+                for x, y, radius, color in image.lights:
+                    found.append(((cx * CHUNK_PX - ox + x, cy * CHUNK_PX - oy + y), radius, color))
         return found
 
     def _chunk_range(self, view_size: tuple, camera: Camera, margin: int = 0) -> tuple[range, range]:
@@ -163,13 +162,17 @@ class MapRenderer:
                 # Plants are sprites, so they can be in front of or behind you
                 if plants[y][x]:
                     plant = PLANTS[plants[y][x]]
-                    sprites.append((rect.centerx, rect.bottom, self._tileset.plant(plant.get_name(), choice)))
+                    sprites.append((rect.centerx, rect.bottom, self._tileset.plant(plant.get_name(), choice), plant.is_ground_art()))
                     if plant.get_light():
-                        lights.append((rect.centerx, rect.centery, plant))
+                        lights.append((rect.centerx, rect.centery, int(plant.get_light_tiles() * BLOCK_SIZE), plant.get_light()))
 
                 shade = heights[hy][hx] if self._shade_level is None else self._shade_level
-                if tiles[y][x].is_flat():  # one plain texture, the same everywhere
-                    frames = [art.copy() for art in self._tileset.tile(name, 0, shade)]
+                glow = tiles[y][x].get_glow()
+                if glow and wx % 3 == 0 and wy % 3 == 0:  # a few lights cover a whole pool
+                    lights.append((rect.centerx, rect.centery, int(GAME.light.lava_tiles * BLOCK_SIZE), glow))
+                if tiles[y][x].is_flat():  # walls, water and lava: no lighting or ledges
+                    variant = choice if tiles[y][x].is_varied() else 0
+                    frames = [art.copy() for art in self._tileset.tile(name, variant, shade)]
                 else:
                     # Open water is colored by depth, dry ground is lit by its slope
                     wet = name in WATER_NAMES
@@ -248,7 +251,7 @@ class MapRenderer:
                 left, top = cx * CHUNK_PX - ox, cy * CHUNK_PX - oy
                 if left > right or top > bottom or left + CHUNK_PX < -reach or top + CHUNK_PX < -reach:
                     continue  # the whole chunk is off screen
-                for x, foot, frames in image.sprites:
+                for x, foot, frames, flat in image.sprites:
                     sx, sy = left + x, top + foot
                     if not (-reach < sx < right and 0 < sy < bottom):
                         continue  # cheap test before any slower work

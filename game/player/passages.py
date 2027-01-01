@@ -12,6 +12,8 @@ from game.world.world import World
 PASSAGES: dict[str, tuple[str, str, str]] = {
     "cave entrance": (CAVES, "Enter cave", "You climb down into the dark"),
     "cave exit": (SURFACE, "Climb out", "You climb back to the surface"),
+    "cave entrance small": (CAVES, "Enter cave", "You squeeze down into the dark"),
+    "cave entrance large": (CAVES, "Enter cave", "You walk down into the dark"),
 }
 
 class Passages:

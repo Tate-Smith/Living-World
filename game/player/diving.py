@@ -29,7 +29,7 @@ class Diving:
         return int(position.x // BLOCK_SIZE), int(position.y // BLOCK_SIZE)
 
     def can_dive(self) -> bool:
-        if self.is_underwater():
+        if self._world.get_layer() != SURFACE:
             return False
         water = self._world.get_water(*self._tile())
         return water is not None and not water.frozen and water.depth >= GAME.underwater.dive_depth

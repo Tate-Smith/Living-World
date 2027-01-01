@@ -37,6 +37,10 @@ class Hazards:
                 vitals.damage(rules.LIGHTNING_DAMAGE, "lightning")
         self._seen_strikes = {id(strike) for strike in strikes}
 
+        self.bites(dt, position, vitals, animals)
+
+    def bites(self, dt: float, position: pygame.Vector2, vitals: Vitals, animals: AnimalManager) -> None:
+        # Predators only, which is all that can hurt you underground
         self._bite_wait = {key: left - dt for key, left in self._bite_wait.items() if left > dt}
         for animal in animals.get_all():
             name = animal.get_species().name

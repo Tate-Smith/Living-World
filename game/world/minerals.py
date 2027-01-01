@@ -2,20 +2,19 @@
 
 import numpy as np
 from game.config.world import active
-from game.world.geology import rock_types, ores, COAL, IRON, COPPER, GOLD
+from game.world.geology import rock_types, ores
 from game.world.continents import continentalness
 from game.world.noise import _lattice
-from game.world.plants import BOULDER, COAL_ORE, IRON_ORE, COPPER_ORE, GOLD_ORE, LOOSE_ROCK
+from game.world.plants import BOULDER, LOOSE_ROCK
 from game.content.terrain import Terrain, WATER, DEEP_WATER, LAKE, RIVER, ICE, LAVA, SAND, ROCK, VOLCANIC
+from game.content.ores import ORES
 
-ORE_PLANTS = {COAL: COAL_ORE, IRON: IRON_ORE, COPPER: COPPER_ORE, GOLD: GOLD_ORE}
 NO_ROCKS = (WATER, DEEP_WATER, LAKE, RIVER, ICE, LAVA, SAND)
 
 def place_minerals(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: int,
                    ids: np.ndarray, plants: np.ndarray, terrains: list[Terrain]) -> np.ndarray:
     # Returns the plant ids with minerals added. terrains turns ids into Terrain.
     m = active().minerals
-    ore_share = {COAL: m.coal_share, IRON: m.iron_share, COPPER: m.copper_share, GOLD: m.gold_share}
     where = (xs, ys, world_w, world_h, seed)
     rock = rock_types(*where, continentalness(*where))
     ore = ores(*where, rock)
@@ -27,8 +26,9 @@ def place_minerals(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, s
     # Boulders first, then ores on top of them inside deposits
     share = np.where(rocky, m.bare_rock_share, m.loose_share)
     plants = np.where(dry & (roll < share), BOULDER, plants)
-    for ore_id, plant_id in ORE_PLANTS.items():
-        plants = np.where(dry & (ore == ore_id) & (roll < ore_share[ore_id]), plant_id, plants)
+    for entry in ORES:
+        share = getattr(m, f"{entry.key}_share")
+        plants = np.where(dry & (ore == entry.ore_id) & (roll < share), entry.plant, plants)
 
     # Loose rocks only go on empty tiles, so they never replace a tree or ore
     pebble_roll = _lattice(np.mod(xs, world_w), np.mod(ys, world_h), seed + 1160)

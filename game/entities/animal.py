@@ -253,7 +253,7 @@ class Animal(Entity):
             return False
         tx, ty = int(new.x // BLOCK_SIZE), int(new.y // BLOCK_SIZE)
         if self._action == "fly":
-            return True                  # nothing on the ground stops it
+            return not world.is_wall(tx, ty)  # only cave walls stop flyers
         wet = world.get_tile_name(tx, ty) in WATER
         moves = self._species.moves
         if moves == "water":

@@ -69,7 +69,7 @@ class DamageConfig:
     lightning_radius_tiles: float = 2.0
     # Damage per bite. Remove an animal to make it harmless.
     predators: dict[str, float] = field(default_factory=lambda: {"Wolf": 8, "Brown bear": 18, "Black bear": 14, "Polar bear": 18,
-        "Lion": 15, "Jaguar": 14, "Mountain lion": 14})
+        "Lion": 15, "Jaguar": 14, "Mountain lion": 14, "Cave spider": 5})
     predator_notice_tiles: float = 6.0
     bite_distance: float = 28.0          # pixels
     bite_cooldown: float = 1.2           # seconds
@@ -144,6 +144,7 @@ class LightConfig:
     cave_tint: tuple[int, int, int] = (6, 6, 10)   # how dark unlit caves are
     cave_player_tiles: float = 2.5       # faint light around you with no torch
     cave_player_color: tuple[int, int, int] = (100, 100, 110)
+    lava_tiles: float = 3.5              # how far lava's glow reaches
 
 @dataclass(frozen=True)
 class GameConfig:

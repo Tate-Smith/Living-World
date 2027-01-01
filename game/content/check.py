@@ -9,10 +9,12 @@ from game.content.plants import PLANTS
 from game.content.resources import HARVEST
 from game.content.species import SPECIES
 from game.content.storms import STORM_TABLES, LIFETIMES
+from game.content.cave_species import CAVE_SPECIES
 
 def check_content() -> None:
     grounds = {v.get_name() for v in vars(terrain).values() if isinstance(v, terrain.Terrain)}
-    animals = {s.name for s in SPECIES}
+    everyone = SPECIES + CAVE_SPECIES
+    animals = {s.name for s in everyone}
 
     for plant in PLANTS[1:]:
         # Glowing plants are scenery, so they don't need one

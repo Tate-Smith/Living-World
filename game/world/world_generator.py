@@ -4,10 +4,10 @@ import numpy as np
 from game.world.elevation import elevation, terrain_ids, TERRAINS
 from game.world.climate import temperature
 from game.world.rainfall import rainfall
-from game.world.rivers import river_tiles, lake_levels, inland
+from game.world.rivers import river_tiles, lake_levels, inland, lake_rim
 from game.world.soil import soil
 from game.world.plants import place_plants
-from game.world.geology import noise_layer
+from game.world.geology import noise_layer, volcano_distance
 from game.content.biomes import classify, BIOMES, BIOME_NAMES
 from game.content.terrain import DEEP_WATER, WATER, SAND, GRASS, HIGHLAND, VOLCANIC, LAVA, LAKE, RIVER, ICE
 from game.world.minerals import place_minerals
@@ -49,6 +49,12 @@ def generate(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: i
     # What the Map needs for each tile: terrain id, ledge level and plant id
     where = (xs, ys, world_w, world_h, seed)
     elev = elevation(*where)
+    level, rim = lake_levels(*where), lake_rim(*where)
+    # Water must never sit above what's next to it. Where two lake heights meet,
+    # the lower one stays land, and any low ground beside a lake is built up.
+    cones = (volcano_distance(*where) < 0.5) & (elev > 8)
+    lake = (elev < level) & (level >= rim - 0.01) & ~cones
+    elev = np.where(~lake & ~cones & (elev < rim), rim, elev)
     ids = terrain_ids(elev, *where)
 
     # Low ground far from the ocean isn't sea. It's dry unless a lake fills it.
@@ -58,8 +64,7 @@ def generate(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: i
     river = river_tiles(*where) & ((elev > 0) | inland(*where)) & (ids != ALL_TERRAINS.index(LAVA))
     ids = np.where(river, ALL_TERRAINS.index(RIVER), ids)
 
-    level = lake_levels(*where)
-    lake = (elev < level) & ~volcanic
+    lake = lake & ~volcanic
     ids = np.where(lake, ALL_TERRAINS.index(LAKE), ids)
     surface = np.where(lake, level, elev)
 

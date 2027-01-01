@@ -9,7 +9,7 @@ from game.world.chunk import Chunk
 from game.world.world_generator import generate, ALL_TERRAINS as TERRAINS
 from game.world.plants import PLANTS, TUFT, SHRUB, FLOWER, LOOSE_ROCK
 from game.config.simulation import SIM
-from game.content.terrain import Terrain, WATER_NAMES, FRESH_WATER_NAMES
+from game.content.terrain import Terrain, WATER_NAMES, FRESH_WATER_NAMES, WALL_RISE
 from game.world.water import WaterInfo, NO_WATER
 
 # How long damage lasts, in "growth seconds" (damp, warm weather counts faster)
@@ -89,10 +89,34 @@ class Map:
         return WaterInfo(kind, chunk.get_depths()[ly][lx], frozen)
 
     def set(self, x: int, y: int, terrain: Terrain) -> None:
-        # Saved in _edits so the change survives unloading
+        # Saved in _edits so the change survives unloading. Loaded chunks are
+        # patched in place, including neighbors that keep it in their border.
         x, y = x % self._width, y % self._height
+        opens_wall = self.get_tile(x, y).is_wall() and not terrain.get_solid()
         self._edits[x, y] = terrain
-        self._chunks.pop((x // CHUNK_SIZE, y // CHUNK_SIZE), None)  # rebuild it
+        across, down = self._width // CHUNK_SIZE, self._height // CHUNK_SIZE
+        near = {((x // CHUNK_SIZE + dx) % across, (y // CHUNK_SIZE + dy) % down)
+                for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+        for key in near:
+            chunk = self._chunks.get(key)
+            if chunk is None:
+                continue
+            x0, y0 = chunk.get_origin()
+            lx = (x - x0 + self._width // 2) % self._width - self._width // 2
+            ly = (y - y0 + self._height // 2) % self._height - self._height // 2
+            if not (-1 <= lx <= CHUNK_SIZE and -1 <= ly <= CHUNK_SIZE):
+                continue
+            if opens_wall:
+                chunk.get_heights()[ly + 1][lx + 1] -= WALL_RISE
+            if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE:
+                chunk.get_tiles()[ly][lx] = terrain
+            chunk.request_redraw(now=True)
+
+    def edit_count(self) -> int:
+        return len(self._edits)
+
+    def get_edits(self) -> dict[tuple[int, int], Terrain]:
+        return self._edits
 
     def is_scarred(self, x: int, y: int) -> bool:
         return (x, y) in self._scars
@@ -138,10 +162,18 @@ class Map:
         # Trim the border, then turn ids into Terrain objects
         tiles = [[TERRAINS[i] for i in row] for row in ids[1:-1, 1:-1].tolist()]
 
-        # Re-apply any changes made to this chunk earlier
-        for (x, y), terrain in self._edits.items():
-            if x0 <= x < x0 + CHUNK_SIZE and y0 <= y < y0 + CHUNK_SIZE:
-                tiles[y - y0][x - x0] = terrain
+        # Re-apply any changes made here earlier, including in the height border
+        heights_list = heights.tolist()
+        if self._edits:
+            for ly in range(-1, CHUNK_SIZE + 1):
+                for lx in range(-1, CHUNK_SIZE + 1):
+                    terrain = self._edits.get(((x0 + lx) % self._width, (y0 + ly) % self._height))
+                    if terrain is None:
+                        continue
+                    if TERRAINS[ids[ly + 1, lx + 1]].is_wall() and not terrain.get_solid():
+                        heights_list[ly + 1][lx + 1] -= WALL_RISE
+                    if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE:
+                        tiles[ly][lx] = terrain
 
         # Damaged tiles show whatever has grown back so far
         for y in range(CHUNK_SIZE):
@@ -158,7 +190,7 @@ class Map:
         # Slope in meters per tile, east-west and north-south. Underwater walls have no height (NaN).
         slope_x = np.nan_to_num((ground[1:-1, 2:] - ground[1:-1, :-2]) / 2)
         slope_y = np.nan_to_num((ground[2:, 1:-1] - ground[:-2, 1:-1]) / 2)
-        return Chunk(x0, y0, tiles, heights.tolist(), plants[1:-1, 1:-1].tolist(), kinds[1:-1, 1:-1].tolist(),
+        return Chunk(x0, y0, tiles, heights_list, plants[1:-1, 1:-1].tolist(), kinds[1:-1, 1:-1].tolist(),
                      depths[1:-1, 1:-1].tolist(), np.nan_to_num(ground[1:-1, 1:-1]).tolist(),
                      slope_x.tolist(), slope_y.tolist())
     

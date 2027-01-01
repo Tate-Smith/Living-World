@@ -32,11 +32,14 @@ class AnimalConfig:
     forage_every: float = 1.0
     water_food_seconds: float = 60
     # Share of hunger offset by scraps on each ground. Below 1 = slowly starving.
-    scraps: dict[str, float] = field(default_factory=lambda: {"sand": 1.5, "desert": 1.1, "snow": 0.9, "ice": 0.9, "rock": 0.9})
+    scraps: dict[str, float] = field(default_factory=lambda: {"sand": 1.5, "desert": 1.1, "snow": 0.9, "ice": 0.9, "rock": 0.9,
+                                                                      "moss floor": 1.3, "cave floor": 1.2, "granite floor": 1.2, 
+                                                                      "basalt floor": 1.2, "deep floor": 1.2,})
     default_scraps: float = 0.5
     small_lifespan: float = 60000        # seconds
     medium_lifespan: float = 180000
     big_lifespan: float = 360000
+    cave_group_chance: float = 0.3       # 0-1, per underground chunk
 
 @dataclass(frozen=True)
 class WeatherConfig:
@@ -97,6 +100,8 @@ def validate(config: SimulationConfig) -> None:
     for name, (low, high) in (("weather.storm_every", config.weather.storm_every), ("weather.first_storm", config.weather.first_storm),
                               ("fire.natural_every", config.fire.natural_every)):
         require(0 <= low <= high, f"{name} must be (min, max)")
+
+    require_range("animals.cave_group_chance", a.cave_group_chance, 0, 1)
 
 SIM: SimulationConfig = SimulationConfig()
 validate(SIM)

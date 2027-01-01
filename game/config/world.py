@@ -79,10 +79,20 @@ class CaveConfig:
     tunnel_width: float = 0.035        # 0-0.2, higher = wider tunnels
     chamber_size: int = 48             # tiles across chambers
     chamber_threshold: float = 0.70    # 0-1, higher = fewer chambers
-    entrance_spacing: int = 72         # tiles, at most one entrance per square this big
-    entrance_chance: float = 0.8       # 0-1
+    entrance_spacing: int = 64         # tiles, at most one entrance per square this big
+    entrance_chance: float = 1.0       # 0-1
     ore_threshold: float = 0.62        # 0-1, lower = more ore deposits
     ore_share: float = 0.22            # share of wall-side tiles in a deposit with ore
+    entrance_max_depth: float = 150.0  # m, entrances only open into shallower caves
+    depth_size: int = 768              # tiles across the slopes between depths
+    min_depth: float = 20.0            # m below ground
+    max_depth: float = 600.0
+    bump_meters: float = 5.0           # unevenness of cave floors
+    level_meters: float = 10.0         # m per ledge level underground
+    pool_spacing: int = 64             # tiles, at most one pool per square this big (48+)
+    water_pool_chance: float = 0.35    # 0-1
+    lava_pool_chance: float = 0.45     # 0-1, only below lava_depth
+    lava_depth: float = 300.0          # m
 
 @dataclass(frozen=True)
 class WorldConfig:
@@ -136,7 +146,12 @@ def validate(config: WorldConfig) -> None:
     require_range("caves.tunnel_width", caves.tunnel_width, 0.01, 0.2)
     require(caves.tunnel_size > 0 and caves.chamber_size > 0, "cave sizes must be above 0")
     require(caves.entrance_spacing >= 32, "caves.entrance_spacing must be at least 32")
-    for name in ("chamber_threshold", "entrance_chance", "ore_threshold", "ore_share"):
+    require(0 <= caves.min_depth < caves.max_depth, "caves.min_depth must be below caves.max_depth")
+    require(caves.level_meters >= 8 and caves.depth_size >= 384,
+            "caves.level_meters (8+) or depth_size (384+) would make floors too steep to walk")
+    require(caves.pool_spacing >= 48, "caves.pool_spacing must be at least 48")
+    for name in ("chamber_threshold", "entrance_chance", "ore_threshold", "ore_share",
+                 "water_pool_chance", "lava_pool_chance"):
         require_range(f"caves.{name}", getattr(caves, name), 0, 1)
 
 DEFAULTS: WorldConfig = WorldConfig()

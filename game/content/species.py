@@ -99,7 +99,10 @@ SPECIES = [
     S("Duck", FARM + SWAMP + FRESH, (2, 5), 30, 190, moves="both", flies=True, weight=0.6),
 ]
 
-# An animal runs from whatever hunts it, plus from you if it's shy
-for species in SPECIES:
-    hunters = tuple(other.name for other in SPECIES if species.name in other.hunts)
-    species.flees = hunters + (("Player",) if species.shy else ())
+def link_hunters(species_list: list[Species]) -> None:
+    # An animal runs from whatever hunts it, plus from you if it's shy
+    for species in species_list:
+        hunters = tuple(other.name for other in species_list if species.name in other.hunts)
+        species.flees = hunters + (("Player",) if species.shy else ())
+
+link_hunters(SPECIES)

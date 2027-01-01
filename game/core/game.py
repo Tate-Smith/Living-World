@@ -52,11 +52,24 @@ from game.player.diving import Diving
 from game.world.layers import SURFACE, UNDERWATER, CAVES
 from game.player.passages import Passages
 from game.render.underwater_view import UnderwaterView
+from game.player.mining import Miner
+from game.content.cave_species import CAVE_SPECIES
+from game.render.cave_map import CaveMap
 
 YEAR_SECONDS = SIM.time.year_seconds
 AUTOSAVE_SECONDS = GAME.player.autosave_seconds
 SWING_TIME = GAME.player.swing_seconds
 MESSAGE_SECONDS = GAME.player.message_seconds
+
+class CalmWeather:
+    # No storms underground, so nothing pushes or frightens cave animals
+    def get_storms(self) -> list:
+        return []
+
+    def get_pull(self, x: float, y: float) -> tuple[float, float]:
+        return 0.0, 0.0
+
+CALM = CalmWeather()
 
 class Game:
     # Owns all the objects and connects them
@@ -103,7 +116,7 @@ class Game:
 
         # Items, harvesting and animals
         # Check that everything that can drop or be crafted is a registered item
-        require_items(harvest_item_ids() + recipe_item_ids() + ["sand"] + [resource for species in SPECIES for resource, _ in loot(species)])
+        require_items(harvest_item_ids() + recipe_item_ids() + ["sand"] + [resource for species in SPECIES + CAVE_SPECIES for resource, _ in loot(species)])
         self._drops: DroppedItems = DroppedItems()
         self._inventory: Inventory = Inventory()
         self._painter: SlotPainter = SlotPainter()
@@ -124,12 +137,17 @@ class Game:
         self._placed_view: PlacedView = PlacedView()
         self._diving: Diving = Diving(self._world, self._player, self._drops)
         passages = Passages(self._world, self._player, self._diving.set_layer)
+        # Underground animals are kept apart from the surface ones
+        self._cave_animals: AnimalManager = AnimalManager(info.seed + 1, CAVE_SPECIES, SIM.animals.cave_group_chance)
+        self._miner: Miner = Miner(self._inventory, self._world, self._drops, self._effects)
+        self._cave_map: CaveMap = CaveMap()
         # What you can interact with depends on the layer you're on
         self._interactions: dict[str, InteractionSystem] = {
             SURFACE: InteractionSystem([Scavenger(self._animals, self._inventory, self._drops), self._harvester,
                                         self._digger, self._furniture, passages]),
             UNDERWATER: InteractionSystem([self._harvester]),
-            CAVES: InteractionSystem([self._harvester, self._furniture, passages]),
+            CAVES: InteractionSystem([Scavenger(self._cave_animals, self._inventory, self._drops), self._harvester,
+                                      self._miner, self._furniture, passages]),
         }
         self._interaction_view: InteractionView = InteractionView()
         self._underwater_view: UnderwaterView = UnderwaterView()
@@ -180,6 +198,7 @@ class Game:
             "layer": self._world.get_layer(),
             "underwater": self._world.get_underwater_state(),
             "caves": self._world.get_cave_state(),
+            "cave_animals": self._cave_animals.get_state(),
         })
 
     def _load_game(self, data: dict) -> None:
@@ -201,6 +220,7 @@ class Game:
             ("fires", self._fires.load_state),
             ("underwater", self._world.load_underwater_state),
             ("caves", self._world.load_cave_state),
+            ("cave_animals", self._cave_animals.load_state),
         )
         for key, load_state in loaders:
             if key in data:
@@ -208,10 +228,22 @@ class Game:
         if "player" in data:
             self._diving.set_layer(data.get("layer", SURFACE))
             self._player.set_position(*data["player"])
+            self._rescue_from_rock()
         self._camera.snap_to(self._player.get_position())
         for stack in self._inventory.take_overflow():  # whatever didn't fit
             self._drops.drop(stack.item_id, stack.amount, self._player.get_position(),
                              durability=stack.durability)
+
+    def _rescue_from_rock(self) -> None:
+        # Caves can change between versions, so a saved spot may now be solid
+        position = self._player.get_position()
+        if self._world.get_layer() != CAVES or not self._world.collides(position, 8):
+            return
+        x, y = int(position.x // BLOCK_SIZE), int(position.y // BLOCK_SIZE)
+        near = self._world.nearest_entrance(x, y)
+        if near:
+            self._player.set_position((x + near[0] + 0.5) * BLOCK_SIZE, (y - near[1] + 0.5) * BLOCK_SIZE)
+            self._camera.snap_to(self._player.get_position())
 
     # ---------- Main loop and states ----------
 
@@ -538,6 +570,11 @@ class Game:
         self._season = (self._season + dt / YEAR_SECONDS) % 1
         self._time.update(dt)
 
+        if self._world.get_layer() == CAVES:
+            self._cave_animals.update(dt, self._player.get_position(), self._world, [], CALM, self._season,
+                                      self._time.is_night())
+            self._hazards.bites(dt, self._player.get_position(), self._vitals, self._cave_animals)
+
         # Survival
         if not below:
             self._hazards.update(dt, self._player.get_position(), self._vitals, self._weather, self._fires, self._animals)
@@ -598,7 +635,8 @@ class Game:
         self._make_solid()  # for see-through sprites
         feet = self._camera.apply(self._player.get_position()).y + 8
         objects = self._world.get_placed().all()
-        sprites = self._placed_view.get_drawables(self._screen, self._camera, objects)
+        sprites = (self._cave_animals.get_drawables(self._screen, self._camera)
+                   + self._placed_view.get_drawables(self._screen, self._camera, objects))
         self._world.draw_tall(self._screen, self._camera, feet, self._player.draw, sprites, self._effects.shake_offset)
         self._effects.draw(self._screen, self._camera)
         own = (self._camera.apply(self._player.get_position()), int(GAME.light.cave_player_tiles * BLOCK_SIZE),
@@ -628,7 +666,8 @@ class Game:
         self._effects.draw(self._screen, self._camera)
         self._weather_view.draw(self._screen, self._camera, self._weather, self._dt)
         if self._time.get_darkness() > 0:  # night, drawn under the fires so they glow
-            lights = self._placed_view.lights(self._screen, self._camera, objects) + self._held_light()
+            lights = (self._world.visible_lights(self._screen.get_size(), self._camera)  # glowing lava
+                      + self._placed_view.lights(self._screen, self._camera, objects) + self._held_light())
             self._placed_view.draw_dark(self._screen, self._time.get_tint(), lights)
         self._weather_view.draw_fires(self._screen, self._camera, self._fires.get_fires())
         self._make_solid()  # for dropped items, HUD and menus
@@ -652,11 +691,17 @@ class Game:
         if hud:  # coordinates and the clock
             pos: pygame.Vector2 = self._player.get_position()
             text: str = f"X: {int(pos.x // BLOCK_SIZE)}, Y: {WORLD_HEIGHT - 1 - int(pos.y // BLOCK_SIZE)}   {self._time.describe()}"
+            if self._world.get_layer() == CAVES:
+                x, y = int(pos.x // BLOCK_SIZE), int(pos.y // BLOCK_SIZE)
+                text += f"   Depth {self._world.cave_depth(x, y):.0f} m"
             self._screen.blit(self._font.render(text, True, "white", "black"), (10, 10))
 
-        self._minimap.draw(self._screen, self._player.get_position(), self._world.size_px())
-        self._minimap.draw_storms(self._screen, self._player.get_position(), self._world.size_px(),
-                                  self._weather.get_storms() + self._fires.get_fires())
+        if self._world.get_layer() != CAVES:
+            self._minimap.draw(self._screen, self._player.get_position(), self._world.size_px())
+            self._minimap.draw_storms(self._screen, self._player.get_position(), self._world.size_px(),
+                                      self._weather.get_storms() + self._fires.get_fires())
+        elif self._settings.get("minimap"):
+            self._cave_map.draw(self._screen, self._world, self._player.get_position())
         self._draw_debug()
 
         if self._message:

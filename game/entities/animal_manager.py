@@ -31,7 +31,9 @@ def new_grid() -> SpatialGrid:
     return SpatialGrid(GRID_CELL, WORLD_WIDTH * BLOCK_SIZE, WORLD_HEIGHT * BLOCK_SIZE)
 
 class AnimalManager(EntityManager):
-    def __init__(self, seed: int) -> None:
+    def __init__(self, seed: int, species: list[Species] = SPECIES, group_chance: float = GROUP_CHANCE) -> None:
+        self._species_list: list[Species] = species  # what can live on this layer
+        self._group_chance: float = group_chance
         super().__init__()  # gives us self._entities: id -> animal
         self._seed: int = seed
         self._active: set = set()  # loaded chunks already filled
@@ -74,12 +76,12 @@ class AnimalManager(EntityManager):
     def _spawn(self, chunk: tuple, world: World) -> None:
         # Seeded by chunk, so a place always gets the same kind of group
         rng = random.Random(f"{self._seed} {chunk}")
-        if rng.random() > GROUP_CHANCE:
+        if rng.random() > self._group_chance:
             return
         for _ in range(4):  # a few tries, for chunks that are part water
             cx = chunk[0] * CHUNK_SIZE + rng.randrange(3, CHUNK_SIZE - 3)
             cy = chunk[1] * CHUNK_SIZE + rng.randrange(3, CHUNK_SIZE - 3)
-            choices = [s for s in SPECIES if self._can_live(s, cx, cy, world)]
+            choices = [s for s in self._species_list if self._can_live(s, cx, cy, world)]
             if not choices:
                 continue
             species = rng.choices(choices, weights=[s.weight for s in choices])[0]
@@ -319,7 +321,7 @@ class AnimalManager(EntityManager):
         }
 
     def load_state(self, state: dict) -> None:
-        species = {s.name: s for s in SPECIES}
+        species = {s.name: s for s in self._species_list}
         self._entities.clear()
         self._active.clear()
         self._saved.clear()

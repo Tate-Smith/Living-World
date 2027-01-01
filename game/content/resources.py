@@ -40,6 +40,12 @@ HARVEST: dict[str, Harvest] = {
     "seagrass":    Harvest(1, (Drop("fiber", 1, 1),)),
 }
 
+# Mining through a cave wall
+WALL: Harvest = Harvest(6, (Drop("stone", 1, 2), Drop("coal", 1, 1, 0.08)), tool="pickaxe", required=True)
+
+def roll_wall_drops() -> list[tuple[str, int]]:
+    return [(d.item_id, random.randint(d.low, d.high)) for d in WALL.drops if random.random() < d.chance]
+
 def hits_needed(name: str) -> int:
     return HARVEST[name].hits
 
