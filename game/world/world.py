@@ -22,17 +22,18 @@ from game.world.placed import PlacedObjects
 from game.config.game import GAME
 from game.world.water import WaterInfo
 from game.world.layers import SURFACE, UNDERWATER, CAVES
-from game.world.cave_generator import generate_surface, generate_caves, entrances_near, layout, depth_field, POOL_WATER, POOL_LAVA
+from game.world.cave_generator import entrances_near, layout, depth_field, POOL_WATER, POOL_LAVA
 from game.world.seabed import generate_underwater
 from game.content.caves import FLOOR_FOR_WALL
+from game.world.sites import Site, sites_near, generate_surface_sites, generate_cave_sites
 
 class World:
     def __init__(self, seed=42):
         self._seed = seed  # remembered so other methods can use it
         # One Map per layer. A layer's chunks only exist while you're on it.
-        self._surface: Map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed, generate_surface)
+        self._surface: Map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed, generate_surface_sites)
         self._under: Map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed, generate_underwater)
-        self._caves: Map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed, generate_caves)
+        self._caves: Map = Map(WORLD_WIDTH, WORLD_HEIGHT, seed, generate_cave_sites)
         self._maps: dict[str, Map] = {SURFACE: self._surface, UNDERWATER: self._under, CAVES: self._caves}
         self._placed: PlacedObjects = PlacedObjects()
         surface_view = MapRenderer(self._surface)
@@ -282,10 +283,11 @@ class World:
     def cave_map(self, left: int, top: int, size: int) -> np.ndarray:
         # (size, size, 3) colors for the underground minimap, one per tile
         xs, ys = np.meshgrid(np.arange(left, left + size), np.arange(top, top + size))
-        open_tiles, _, _, liquid, _ = layout(xs, ys, WORLD_WIDTH, WORLD_HEIGHT, self._seed)
+        open_tiles, _, _, liquid, _ , pit = layout(xs, ys, WORLD_WIDTH, WORLD_HEIGHT, self._seed)
         colors = np.where(open_tiles[..., None], (140, 125, 105), (30, 26, 22))
         colors[liquid == POOL_WATER] = (45, 110, 200)
         colors[liquid == POOL_LAVA] = (240, 110, 30)
+        colors[pit] = (95, 35, 45)
         for x, y in self._caves.get_edits():  # walls you've mined
             column, row = (x - left) % WORLD_WIDTH, (y - top) % WORLD_HEIGHT
             if column < size and row < size:
@@ -295,6 +297,10 @@ class World:
             if 1 <= column < size - 2 and 1 <= row < size - 2:
                 colors[row - 1:row + 3, column - 1:column + 3] = (255, 255, 255)  # a way out
         return colors.astype(np.uint8)
+
+    def sites_near(self, x: int, y: int, reach: int) -> list[Site]:
+        # Points of interest on the layer you're on
+        return sites_near(self._layer, x, y, reach, WORLD_WIDTH, WORLD_HEIGHT, self._seed)
 
     def nearest_entrance(self, x: int, y: int) -> tuple[int, int] | None:
         # (east, north) tiles to the closest cave entrance within about two cells

@@ -9,19 +9,21 @@ from game.config.world import active
 from game.content.caves import CAVES
 from game.content.ores import ORES
 from game.content.plants import CAVE_ENTRANCE, CAVE_EXIT, ENTRANCE_SMALL, ENTRANCE_LARGE
-from game.content.terrain import WATER_NAMES, WALL_RISE, CAVE_WATER, CAVE_LAVA
+from game.content.terrain import WATER_NAMES, WALL_RISE, CAVE_WATER, CAVE_LAVA, PIT_DROP, CAVE_PIT
 from game.world.continents import continentalness
 from game.world.geology import noise_layer, rock_types, wrapped
 from game.world.noise import _lattice
 from game.world.water import LAKE_WATER
 from game.world.world_generator import generate, ALL_TERRAINS
+import math
 
 SEARCH: int = 12  # tiles searched around a spot for open cave
 ENTRANCE_PLANTS: tuple[int, ...] = (ENTRANCE_SMALL, CAVE_ENTRANCE, ENTRANCE_LARGE)  # by size
 MOUTH_RADIUS: tuple[int, ...] = (3, 5, 8)  # open space below each entrance size
-POOL_FLAT: int = 2    # tiles of level shore around a pool
 POOL_FADE: int = 12   # tiles over which the floor returns to its own depth
 POOL_WATER, POOL_LAVA = 1, 2
+POOL_FLAT: int = 4    # tiles of level shore around a pool
+POOL_WARP: int = 3    # tiles a pool's edge can be pushed in or out
 
 def depth_field(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: int) -> np.ndarray:
     # Meters below ground: broad slopes with small bumps
@@ -33,19 +35,24 @@ def depth_field(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed
 
 @lru_cache(maxsize=4096)
 def pool_in(cell_x: int, cell_y: int, world_w: int, world_h: int,
-            seed: int) -> tuple[int, int, int, float, int] | None:
-    # Each cell has at most one pool: (x, y, radius, depth of its surface, kind)
+            seed: int) -> tuple[int, int, tuple[tuple[float, float, int], ...], float, int] | None:
+    # Each cell has at most one pool: (x, y, lobes, depth of its surface, kind).
+    # A pool is several overlapping circles, as (dx, dy, radius), so no two look alike.
     c = active().caves
     rng = random.Random(f"{seed} pool {cell_x} {cell_y}")
-    radius = rng.randint(3, 7)
-    margin = radius + POOL_FLAT + POOL_FADE  # keeps pools from disturbing each other
+    main = rng.randint(3, 5)
+    lobes: list[tuple[float, float, int]] = [(0.0, 0.0, main)]
+    for _ in range(rng.randint(2, 3)):
+        angle, away = rng.uniform(0, 2 * math.pi), rng.uniform(0.7, 1.0) * main
+        lobes.append((math.cos(angle) * away, math.sin(angle) * away, rng.randint(2, 4)))
+    margin = 12 + POOL_FLAT + POOL_FADE  # keeps pools from disturbing each other
     x = cell_x * c.pool_spacing + rng.randint(margin, c.pool_spacing - margin)
     y = cell_y * c.pool_spacing + rng.randint(margin, c.pool_spacing - margin)
     depth = float(depth_field(np.array([x]), np.array([y]), world_w, world_h, seed)[0])
     if depth >= c.lava_depth and rng.random() < c.lava_pool_chance:
-        return x, y, radius, depth, POOL_LAVA
+        return x, y, tuple(lobes), depth, POOL_LAVA
     if rng.random() < c.water_pool_chance:
-        return x, y, radius, depth, POOL_WATER
+        return x, y, tuple(lobes), depth, POOL_WATER
     return None
 
 def _touching(xs: np.ndarray, ys: np.ndarray, spacing: int, world_w: int, world_h: int,
@@ -108,32 +115,59 @@ def _tunnels(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int,
 
 def layout(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int,
            seed: int) -> tuple[np.ndarray, ...]:
-    # (open, next to a wall, depth, pool kind, water depth). The minimap uses this too.
-    open_tiles, middle = _tunnels(xs, ys, world_w, world_h, seed)
+    # (open, next to a wall, depth, pool kind, water depth, pit). The minimap uses
+    # this too. xs and ys must be a grid with one tile between neighbors.
+    c = active().caves
+    # Work out tunnels 2 tiles past the area, to know which tiles are far from walls
+    wide_x, wide_y = np.meshgrid(np.arange(xs[0, 0] - 2, xs[0, -1] + 3), np.arange(ys[0, 0] - 2, ys[-1, 0] + 3))
+    wide_open, wide_middle = _tunnels(wide_x, wide_y, world_w, world_h, seed)
+    open_tiles, middle = wide_open[2:-2, 2:-2], wide_middle[2:-2, 2:-2]
+    rows, columns = xs.shape
+    roomy = np.ones(xs.shape, dtype=bool)
+    for dy in (0, 2, 4):
+        for dx in (0, 2, 4):
+            roomy &= wide_open[dy:dy + rows, dx:dx + columns]
+
     depth = depth_field(xs, ys, world_w, world_h, seed)
     liquid = np.zeros(xs.shape, dtype=int)
     water = np.zeros(xs.shape)
-    wobble = 0.85 + 0.3 * noise_layer(xs, ys, world_w, world_h, 16, seed + 1570, 1)
-    spacing = active().caves.pool_spacing
-    for cx, cy in _touching(xs, ys, spacing, world_w, world_h, 24):
+    # Pushing positions around with noise roughens the pool edges
+    warp_x = (noise_layer(xs, ys, world_w, world_h, 10, seed + 1570, 1) - 0.5) * 2 * POOL_WARP
+    warp_y = (noise_layer(xs, ys, world_w, world_h, 10, seed + 1575, 1) - 0.5) * 2 * POOL_WARP
+    for cx, cy in _touching(xs, ys, c.pool_spacing, world_w, world_h, 36):
         pool = pool_in(cx, cy, world_w, world_h, seed)
         if pool is None:
             continue
-        x, y, radius, surface, kind = pool
-        distance = np.hypot(wrapped(xs - x, world_w), wrapped(ys - y, world_h)) * wobble
+        x, y, lobes, surface, kind = pool
+        dx = wrapped(xs - x, world_w) + warp_x
+        dy = wrapped(ys - y, world_h) + warp_y
+        # Distance to the water's edge: below 0 is in the pool
+        edge = np.full(xs.shape, np.inf)
+        for lobe_x, lobe_y, radius in lobes:
+            edge = np.minimum(edge, np.hypot(dx - lobe_x, dy - lobe_y) - radius)
         # Level the floor around the pool, so its surface is never above the shore
-        blend = np.clip((radius + POOL_FLAT + POOL_FADE - distance) / POOL_FADE, 0, 1)
+        blend = np.clip((POOL_FLAT + POOL_FADE - edge) / POOL_FADE, 0, 1)
         depth = depth + (surface - depth) * blend
-        open_tiles = open_tiles | (distance <= radius + POOL_FLAT)
-        inside = distance < radius
+        open_tiles = open_tiles | (edge <= 2)
+        roomy &= edge > POOL_FLAT
+        inside = edge < 0
         liquid = np.where(inside, kind, liquid)
-        water = np.where(inside, 0.5 + 6 * (1 - distance / radius), water)
+        water = np.where(inside, 0.5 + 6 * np.clip(-edge / 5, 0, 1), water)
 
     for x, y, size in entrances_near(xs, ys, world_w, world_h, seed):
-        mouth = np.hypot(wrapped(xs - x, world_w), wrapped(ys - y, world_h)) <= MOUTH_RADIUS[size]
+        away = np.hypot(wrapped(xs - x, world_w), wrapped(ys - y, world_h))
+        mouth = away <= MOUTH_RADIUS[size]
         open_tiles = open_tiles | mouth
         liquid = np.where(mouth, 0, liquid)
-    return open_tiles, open_tiles & ~middle, depth, liquid, water
+        roomy &= away > MOUTH_RADIUS[size] + 3
+
+    # Crevasses are thin cracks, pits are round holes. Both keep clear of the
+    # walls, so there's a ledge to walk around them.
+    crack = np.abs(noise_layer(xs, ys, world_w, world_h, 24, seed + 1580, 1) - 0.5) < c.crack_width
+    cracked_area = noise_layer(xs, ys, world_w, world_h, 96, seed + 1590, 1) > 0.5
+    hole = noise_layer(xs, ys, world_w, world_h, 10, seed + 1700, 1) > c.pit_threshold
+    pit = roomy & (liquid == 0) & ((crack & cracked_area) | hole)
+    return open_tiles, open_tiles & ~middle, depth, liquid, water, pit
 
 def _place_entrances(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int, seed: int,
                      plants: np.ndarray, exits: bool) -> np.ndarray:
@@ -158,9 +192,9 @@ def generate_caves(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int,
                    seed: int) -> tuple[np.ndarray, ...]:
     # Returns the same six layers as generate()
     c = active().caves
-    open_tiles, edge, depth, liquid, water = layout(xs, ys, world_w, world_h, seed)
+    open_tiles, edge, depth, liquid, water, pit = layout(xs, ys, world_w, world_h, seed)
     rock = rock_types(xs, ys, world_w, world_h, seed, continentalness(xs, ys, world_w, world_h, seed))
-    dry = open_tiles & (liquid == 0)
+    dry = open_tiles & (liquid == 0) & ~pit
     roll = _lattice(np.mod(xs, world_w), np.mod(ys, world_h), seed + 1530)  # one number per tile
 
     ids = np.zeros(xs.shape, dtype=int)
@@ -176,6 +210,7 @@ def generate_caves(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int,
             low += share
     ids = np.where(liquid == POOL_WATER, ALL_TERRAINS.index(CAVE_WATER), ids)
     ids = np.where(liquid == POOL_LAVA, ALL_TERRAINS.index(CAVE_LAVA), ids)
+    ids = np.where(pit, ALL_TERRAINS.index(CAVE_PIT), ids)
 
     # Ore sits along the walls, far more often than on the surface
     ore_roll = _lattice(np.mod(xs, world_w), np.mod(ys, world_h), seed + 1540)
@@ -188,5 +223,6 @@ def generate_caves(xs: np.ndarray, ys: np.ndarray, world_w: int, world_h: int,
     kinds = np.where(liquid == POOL_WATER, LAKE_WATER, 0)
     level = np.floor(-depth / c.level_meters).astype(int)
     heights = np.where(open_tiles, level, level + WALL_RISE)  # walls cast shadows
-    ground = np.where(open_tiles, -depth, np.nan)             # walls get no slope lighting
+    heights = np.where(pit, level - PIT_DROP, heights)
+    ground = np.where(open_tiles & ~pit, -depth, np.nan)      # walls and pits get no slope lighting
     return ids, heights, plants, kinds, np.where(liquid == POOL_WATER, np.round(water, 1), 0.0), ground

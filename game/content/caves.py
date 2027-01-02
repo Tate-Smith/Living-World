@@ -4,7 +4,7 @@
 from dataclasses import dataclass
 from game.content.terrain import (Terrain, MOSS_FLOOR, MOSS_WALL, CAVE_FLOOR, CAVE_WALL, GRANITE_FLOOR,
                                   GRANITE_WALL, BASALT_FLOOR, BASALT_WALL, DEEP_FLOOR, DEEP_WALL,
-                                  CAVE_WATER, CAVE_LAVA)
+                                  CAVE_WATER, CAVE_LAVA, CAVE_PIT)
 from game.content.plants import BOULDER, LOOSE_ROCK, GLOW_MUSHROOM
 from game.world.geology import SANDSTONE, LIMESTONE, GRANITE, METAMORPHIC, BASALT
 
@@ -28,5 +28,5 @@ CAVES: tuple[CaveType, ...] = (
              (GRANITE, METAMORPHIC)),
     CaveType(BASALT_FLOOR, BASALT_WALL, ((GLOW_MUSHROOM, 0.003), (LOOSE_ROCK, 0.02), (BOULDER, 0.02)), (BASALT,)),
 )
-CAVE_TERRAINS: list[Terrain] = [t for cave in CAVES for t in (cave.floor, cave.wall)] + [CAVE_WATER, CAVE_LAVA]
+CAVE_TERRAINS: list[Terrain] = [t for cave in CAVES for t in (cave.floor, cave.wall)] + [CAVE_WATER, CAVE_LAVA, CAVE_PIT]
 FLOOR_FOR_WALL: dict[str, Terrain] = {cave.wall.get_name(): cave.floor for cave in CAVES}

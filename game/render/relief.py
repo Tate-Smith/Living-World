@@ -6,6 +6,7 @@ import pygame
 from game.config.game import GAME
 from game.core.settings import BLOCK_SIZE
 from game.render.sun import Sun
+from game.content.terrain import PIT_DROP
 
 EDGE: tuple[int, int, int] = (40, 30, 20)    # thin ledge lines
 ROCK_FACE: tuple[int, int, int] = (95, 80, 66)
@@ -53,6 +54,9 @@ def draw_ledges(frame: pygame.Surface, grid: list, hx: int, hy: int, variation: 
 
     # The south side faces the viewer
     face = 0
+    if below >= PIT_DROP // 2:  # the lip of a pit: its wall is drawn inside the pit
+        frame.fill(EDGE, (0, size - 2, size, 2))
+        return
     if below > climb:  # a real cliff, taller for a bigger drop
         face = min(view.face_max_px, view.face_px_per_level * below)
     elif below > 0 and rocky:
@@ -61,6 +65,17 @@ def draw_ledges(frame: pygame.Surface, grid: list, hx: int, hy: int, variation: 
         _rock_face(frame, face, variation)
     elif below > 0:  # a gentle step
         frame.fill(EDGE, (0, size - 4, size, 4))
+
+def draw_pit(frame: pygame.Surface, grid: list, hx: int, hy: int, variation: int) -> None:
+    # Looking down into a pit you see its far (north) wall, and dark edges
+    size, height = BLOCK_SIZE, grid[hy][hx]
+    if grid[hy - 1][hx] - height >= PIT_DROP // 2:
+        _rock_face(frame, GAME.relief.face_max_px // 2 + 2, variation)
+        frame.blit(pygame.transform.flip(frame, False, True), (0, 0))  # move the face to the top
+    if grid[hy][hx - 1] > height:
+        frame.fill(EDGE, (0, 0, 3, size))
+    if grid[hy][hx + 1] > height:
+        frame.fill(EDGE, (size - 3, 0, 3, size))
 
 def _shadows(frame: pygame.Surface, sun: Sun, north: int, south: int, west: int, east: int) -> None:
     # north etc. = how many levels higher that neighbor is. Higher ground on the

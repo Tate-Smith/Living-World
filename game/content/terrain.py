@@ -3,7 +3,7 @@
 class Terrain:
     def __init__(self, name: str, color: tuple[int, int, int], solid: bool = False, speed: float = 1.0,
                  water: bool = False, fresh: bool = False, diggable: bool = False, flat: bool = False,
-                 varied: bool = True, glow: tuple[int, int, int] | None = None) -> None:
+                 varied: bool = True, glow: tuple[int, int, int] | None = None, chasm: bool = False) -> None:
         self._name: str = name
         self._color: tuple[int, int, int] = color
         self._solid: bool = solid        # impassable
@@ -14,6 +14,7 @@ class Terrain:
         self._flat: bool = flat          # drawn as plain art, with no lighting or ledges
         self._varied: bool = varied      # False = always the first picture
         self._glow: tuple[int, int, int] | None = glow  # color of light it gives off
+        self._chasm: bool = chasm        # a drop you can't cross, unless you fly
 
     def is_flat(self) -> bool:
         return self._flat
@@ -48,7 +49,10 @@ class Terrain:
 
     def is_wall(self) -> bool:
         # Plain solid blocks, which a pickaxe can mine underground
-        return self._solid and self._flat and self._varied and self._glow is None
+        return self._solid and self._flat and self._varied and self._glow is None and not self._chasm
+
+    def is_chasm(self) -> bool:
+        return self._chasm
 
 GRASS = Terrain("grass", (80, 160, 60))
 WATER = Terrain("water", (60, 110, 200), water=True)
@@ -93,6 +97,8 @@ DEEP_FLOOR = Terrain("deep floor", (70, 65, 90))
 DEEP_WALL = Terrain("deep wall", (30, 26, 45), solid=True, flat=True)
 CAVE_WATER = Terrain("cave water", (40, 100, 160), water=True, flat=True)
 CAVE_LAVA = Terrain("cave lava", (240, 100, 30), solid=True, flat=True, glow=(255, 120, 40))
+CAVE_PIT = Terrain("cave pit", (8, 6, 10), solid=True, flat=True, chasm=True)
+PIT_DROP: int = 100  # ledge levels a pit sits below the floor, so it never counts as a cliff
 WALL_RISE: int = 3  # ledge levels a cave wall stands above its floor
 
 # Built from the flags, so a new terrain joins the right groups by itself

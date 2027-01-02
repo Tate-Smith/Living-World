@@ -33,6 +33,9 @@ class InteractionSystem:
     def __init__(self, sources: list[TargetSource]) -> None:
         self._sources: list[TargetSource] = sources
 
+    def add_source(self, source: TargetSource) -> None:
+        self._sources.append(source)
+
     def find(self, position: pygame.Vector2, cursor: pygame.Vector2 | None) -> Target | None:
         found: list[Target] = []
         for source in self._sources:

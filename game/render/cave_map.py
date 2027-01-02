@@ -14,6 +14,16 @@ class CaveMap:
         self._center: tuple[int, int] = (0, 0)
         self._edits: int = 0
 
+    def draw_sites(self, screen: pygame.Surface, position: pygame.Vector2,
+                   sites: list[tuple[int, int, tuple[int, int, int]]]) -> None:
+        area = pygame.Rect(screen.get_width() - SIZE - 10, 10, SIZE, SIZE)
+        for x, y, color in sites:
+            dx = (x - position.x / BLOCK_SIZE + WORLD_WIDTH / 2) % WORLD_WIDTH - WORLD_WIDTH / 2
+            dy = (y - position.y / BLOCK_SIZE + WORLD_HEIGHT / 2) % WORLD_HEIGHT - WORLD_HEIGHT / 2
+            cx, cy = area.centerx + dx * SIZE / SPAN, area.centery + dy * SIZE / SPAN
+            if area.inflate(-8, -8).collidepoint(cx, cy):
+                pygame.draw.circle(screen, color, (cx, cy), 4)
+
     def draw(self, screen: pygame.Surface, world: World, position: pygame.Vector2) -> None:
         x, y = int(position.x // BLOCK_SIZE), int(position.y // BLOCK_SIZE)
         moved = max(abs(x - self._center[0]), abs(y - self._center[1]))

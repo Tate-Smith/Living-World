@@ -147,6 +147,10 @@ class LightConfig:
     lava_tiles: float = 3.5              # how far lava's glow reaches
 
 @dataclass(frozen=True)
+class ExploreConfig:
+    discovery_radius: int = 12   # tiles at which a place counts as found
+
+@dataclass(frozen=True)
 class GameConfig:
     window: WindowConfig = WindowConfig()
     world_size: WorldSizeConfig = WorldSizeConfig()
@@ -161,6 +165,7 @@ class GameConfig:
     underwater: UnderwaterConfig = UnderwaterConfig()
     sun: SunConfig = SunConfig()
     light: LightConfig = LightConfig()
+    explore: ExploreConfig = ExploreConfig()
     debug: DebugConfig = DebugConfig()
 
 def validate(config: GameConfig) -> None:
@@ -198,6 +203,7 @@ def validate(config: GameConfig) -> None:
     require(list(view.depth_bands) == sorted(view.depth_bands), "relief.depth_bands must increase")
     require(len(view.depth_shades) == len(view.depth_bands) + 1, "relief.depth_shades needs one more value than depth_bands")
     require(config.player.max_climb_levels >= 1, "player.max_climb_levels must be at least 1")
+    require(config.explore.discovery_radius >= 4, "explore.discovery_radius must be at least 4")
 
 GAME: GameConfig = GameConfig()
 validate(GAME)

@@ -49,9 +49,14 @@ PLANTS: list[Plant | None] = [
     Plant("glow mushroom", light=(120, 235, 140), light_tiles=2.5, scenery=True),
     Plant("cave entrance small", mineral=True, scenery=True, ground_art=True),
     Plant("cave entrance large", mineral=True, scenery=True, ground_art=True),
+    Plant("standing stones", True, True, scenery=True), Plant("ancient tree", True, True, scenery=True),
+    Plant("bone field", mineral=True, scenery=True, ground_art=True),
+    Plant("crystal spire", True, True, light=(120, 220, 255), light_tiles=3.0, scenery=True),
+    Plant("crystal cluster", True, True, light=(200, 140, 255), light_tiles=4.5, scenery=True),
 ]
 OAK, PINE, JUNGLE, CACTUS, SHRUB, TUFT, REEDS, FLOWER = range(1, 9)
 BOULDER, COAL_ORE, IRON_ORE, COPPER_ORE, GOLD_ORE, LOOSE_ROCK = range(9, 15)
 KELP, SEAGRASS, GLOW_CORAL, SEA_VENT = range(15, 19)
 CAVE_ENTRANCE, CAVE_EXIT, GLOW_MUSHROOM = range(19, 22)
 ENTRANCE_SMALL, ENTRANCE_LARGE = range(22, 24)
+STANDING_STONES, ANCIENT_TREE, BONE_FIELD, CRYSTAL_SPIRE, CRYSTAL_CLUSTER = range(24, 29)

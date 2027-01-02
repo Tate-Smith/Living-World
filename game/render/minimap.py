@@ -28,6 +28,22 @@ class Minimap:
     def set_visible(self, visible: bool) -> None:
         self._visible = visible
 
+    def draw_sites(self, screen: pygame.Surface, pos: pygame.Vector2, world_size: pygame.Vector2,
+                   sites: list[tuple[int, int, tuple[int, int, int]]]) -> None:
+        # Diamonds for places you've found: (tile x, tile y, color)
+        if not self._visible:
+            return
+        view = min(ZOOMS[self._zoom], self._size)
+        per_tile = SCREEN_SIZE / view * self._size / (world_size.x / BLOCK_SIZE)
+        area = pygame.Rect(screen.get_width() - SCREEN_SIZE - 10, 10, SCREEN_SIZE, SCREEN_SIZE)
+        for x, y, color in sites:
+            cx = area.centerx + shortest(x - pos.x / BLOCK_SIZE, world_size.x // BLOCK_SIZE) * per_tile
+            cy = area.centery + shortest(y - pos.y / BLOCK_SIZE, world_size.y // BLOCK_SIZE) * per_tile
+            if area.inflate(-8, -8).collidepoint(cx, cy):
+                points = [(cx, cy - 5), (cx + 5, cy), (cx, cy + 5), (cx - 5, cy)]
+                pygame.draw.polygon(screen, color, points)
+                pygame.draw.polygon(screen, "black", points, 1)
+
     def draw(self, screen: pygame.Surface, pos: pygame.Vector2, world_size: pygame.Vector2):
         if not self._visible:
             return

@@ -34,6 +34,15 @@ class Vitals:
         self.hunger = min(rules.MAX_HUNGER, self.hunger + rules.FOOD_VALUES[item_id])
         return True
 
+    def thirsty(self) -> bool:
+        return self.stamina < rules.MAX_STAMINA - 1
+
+    def drink(self) -> str:
+        # Fresh water gets your breath back
+        self.stamina = rules.MAX_STAMINA
+        self._winded = False
+        return "You drink and feel rested"
+
     def _hunger_rate(self, moving: bool, sprinting: bool, working: bool, near_campfire: bool) -> float:
         # The most demanding activity wins
         if sprinting:

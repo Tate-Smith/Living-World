@@ -11,7 +11,7 @@ from game.world.world_generator import ALL_TERRAINS
 from game.render.tileset import TileSet
 from typing import Callable
 from game.config.game import GAME
-from game.render.relief import brighten, slope_factor, depth_factor, draw_ledges
+from game.render.relief import brighten, slope_factor, depth_factor, draw_ledges, draw_pit
 from game.render.sun import Sun, sun_at, FIXED
 
 CHUNK_PX: int = CHUNK_SIZE * BLOCK_SIZE  # width of a chunk in pixels
@@ -173,6 +173,9 @@ class MapRenderer:
                 if tiles[y][x].is_flat():  # walls, water and lava: no lighting or ledges
                     variant = choice if tiles[y][x].is_varied() else 0
                     frames = [art.copy() for art in self._tileset.tile(name, variant, shade)]
+                    if tiles[y][x].is_chasm():
+                        for frame in frames:
+                            draw_pit(frame, heights, hx, hy, choice)
                 else:
                     # Open water is colored by depth, dry ground is lit by its slope
                     wet = name in WATER_NAMES

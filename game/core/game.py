@@ -55,6 +55,10 @@ from game.render.underwater_view import UnderwaterView
 from game.player.mining import Miner
 from game.content.cave_species import CAVE_SPECIES
 from game.render.cave_map import CaveMap
+from game.render.site_view import Journal
+from game.player.discovery import Discoveries
+from game.player.exploring import Explorer
+from game.content.sites import SITE_TYPES
 
 YEAR_SECONDS = SIM.time.year_seconds
 AUTOSAVE_SECONDS = GAME.player.autosave_seconds
@@ -141,6 +145,9 @@ class Game:
         self._cave_animals: AnimalManager = AnimalManager(info.seed + 1, CAVE_SPECIES, SIM.animals.cave_group_chance)
         self._miner: Miner = Miner(self._inventory, self._world, self._drops, self._effects)
         self._cave_map: CaveMap = CaveMap()
+        # Points of interest
+        self._discoveries: Discoveries = Discoveries(self._world)
+        self._journal: Journal = Journal()
         # What you can interact with depends on the layer you're on
         self._interactions: dict[str, InteractionSystem] = {
             SURFACE: InteractionSystem([Scavenger(self._animals, self._inventory, self._drops), self._harvester,
@@ -154,6 +161,9 @@ class Game:
 
         # Survival
         self._vitals: Vitals = Vitals()
+        explorer = Explorer(self._world, self._vitals, self._discoveries)
+        for system in self._interactions.values():
+            system.add_source(explorer)
         self._status_bars: StatusBars = StatusBars()
         self._hazards: Hazards = Hazards()
         self._death_screen: DeathScreen = DeathScreen()
@@ -199,6 +209,7 @@ class Game:
             "underwater": self._world.get_underwater_state(),
             "caves": self._world.get_cave_state(),
             "cave_animals": self._cave_animals.get_state(),
+            "discoveries": self._discoveries.get_state(),
         })
 
     def _load_game(self, data: dict) -> None:
@@ -221,6 +232,7 @@ class Game:
             ("underwater", self._world.load_underwater_state),
             ("caves", self._world.load_cave_state),
             ("cave_animals", self._cave_animals.load_state),
+            ("discoveries", self._discoveries.load_state),
         )
         for key, load_state in loaders:
             if key in data:
@@ -379,6 +391,8 @@ class Game:
         elif key == pygame.K_F5:
             self._save_game()
             self._say("Game saved")
+        elif key == pygame.K_j:
+            self._journal.open = not self._journal.open
         elif key == pygame.K_SPACE:
             self._dive()
         elif key == pygame.K_e:
@@ -583,6 +597,11 @@ class Game:
         if self._vitals.is_dead():
             self._die()
 
+        position = self._player.get_position()
+        news = self._discoveries.update(dt, int(position.x // BLOCK_SIZE), int(position.y // BLOCK_SIZE))
+        if news:
+            self._say(news)
+
         self._message_left -= dt
         if self._message_left <= 0:
             self._message = ""
@@ -702,6 +721,7 @@ class Game:
                                       self._weather.get_storms() + self._fires.get_fires())
         elif self._settings.get("minimap"):
             self._cave_map.draw(self._screen, self._world, self._player.get_position())
+        self._draw_sites()
         self._draw_debug()
 
         if self._message:
@@ -723,6 +743,36 @@ class Game:
             if playing:
                 self._inventory_screen.draw_hotbar_tooltip(self._screen)
 
+    def _nearest_site(self) -> str:
+        # For testing: where the closest place you haven't found is
+        position = self._player.get_position()
+        x, y = int(position.x // BLOCK_SIZE), int(position.y // BLOCK_SIZE)
+        found = {s.key() for s in self._discoveries.all()}
+        best: tuple[float, str] | None = None
+        for site in self._world.sites_near(x, y, 200):
+            if site.key() in found:
+                continue
+            offset = offset_to(position, pygame.Vector2(site.x + 0.5, site.y + 0.5) * BLOCK_SIZE) / BLOCK_SIZE
+            if best is None or offset.length() < best[0]:
+                name = SITE_TYPES[site.kind].name
+                best = (offset.length(), f"{name}: {offset.x:.0f} east, {-offset.y:.0f} north")
+        return best[1] if best else "No undiscovered place within 200 tiles"
+
+    def _draw_sites(self) -> None:
+        # Markers for the places you've found on this layer's map
+        layer = self._world.get_layer()
+        shown = SURFACE if layer == UNDERWATER else layer
+        found = self._discoveries.on_layer(shown)
+        if layer == UNDERWATER:  # the surface map also shows trenches down here
+            found = found + self._discoveries.on_layer(UNDERWATER)
+        spots = [(s.x, s.y, SITE_TYPES[s.kind].color) for s in found]
+        position = self._player.get_position()
+        if layer != CAVES:
+            self._minimap.draw_sites(self._screen, position, self._world.size_px(), spots)
+        elif self._settings.get("minimap"):
+            self._cave_map.draw_sites(self._screen, position, spots)
+        self._journal.draw(self._screen, self._discoveries.all())
+
     def _draw_debug(self) -> None:
         # get_rawtime() is how long the last frame's work took, not counting the FPS wait
         self._frame_times.append(self._clock.get_rawtime())
@@ -740,6 +790,7 @@ class Game:
                 self._environment.describe(),
                 self._animals.describe(),
                 self._world.describe_water(self._player.get_position()),
+                self._nearest_site(),
             ] + self._world.debug_info(self._player.get_position(), self._season)
 
         # Stack the lines under your X/Y text

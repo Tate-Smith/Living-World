@@ -93,6 +93,14 @@ class CaveConfig:
     water_pool_chance: float = 0.35    # 0-1
     lava_pool_chance: float = 0.45     # 0-1, only below lava_depth
     lava_depth: float = 300.0          # m
+    crack_width: float = 0.04          # 0-0.2, higher = wider crevasses
+    pit_threshold: float = 0.75        # 0-1, higher = fewer round pits
+
+@dataclass(frozen=True)
+class SiteConfig:
+    # Scales every point of interest type in game/content/sites.py
+    chance_scale: float = 1.0     # higher = more sites
+    spacing_scale: float = 1.0    # 0.5 or more, higher = farther apart
 
 @dataclass(frozen=True)
 class WorldConfig:
@@ -104,6 +112,7 @@ class WorldConfig:
     minerals: MineralConfig = MineralConfig()
     seabed: SeabedConfig = SeabedConfig()
     caves: CaveConfig = CaveConfig()
+    sites: SiteConfig = SiteConfig()
 
 def validate(config: WorldConfig) -> None:
     c, e, w = config.climate, config.elevation, config.water
@@ -149,7 +158,11 @@ def validate(config: WorldConfig) -> None:
     require(0 <= caves.min_depth < caves.max_depth, "caves.min_depth must be below caves.max_depth")
     require(caves.level_meters >= 8 and caves.depth_size >= 384,
             "caves.level_meters (8+) or depth_size (384+) would make floors too steep to walk")
-    require(caves.pool_spacing >= 48, "caves.pool_spacing must be at least 48")
+    require(caves.pool_spacing >= 60, "caves.pool_spacing must be at least 60")
+    require_range("caves.crack_width", caves.crack_width, 0, 0.2)
+    require_range("caves.pit_threshold", caves.pit_threshold, 0, 1)
+    require(config.sites.chance_scale >= 0 and config.sites.spacing_scale >= 0.5,
+            "sites.chance_scale can't be negative and sites.spacing_scale must be at least 0.5")
     for name in ("chamber_threshold", "entrance_chance", "ore_threshold", "ore_share",
                  "water_pool_chance", "lava_pool_chance"):
         require_range(f"caves.{name}", getattr(caves, name), 0, 1)
